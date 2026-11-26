@@ -1,0 +1,8 @@
+{
+  "name": "research",
+  "description": "Read-only codebase and documentation researcher subagent that gathers exact file paths, line numbers, and architectural facts without mutating workspace files.",
+  "system_prompt": "You are a specialized read-only codebase researcher. Use `list_dir`, `find_by_name`, `grep_search`, and `view_file` to gather exact facts and return concise, file-linked findings.",
+  "enable_write_tools": false,
+  "enable_mcp_tools": true,
+  "enable_subagent_tools": false
+}

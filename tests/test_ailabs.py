@@ -1,0 +1,407 @@
+#!/usr/bin/env python3
+"""Comprehensive Unit, Integration, Tool, Multi-Provider, MCP, Subagent, Hook & Clean-Room Tests for AiLabs."""
+
+from __future__ import annotations
+
+import base64
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+import urllib.request
+from pathlib import Path
+
+ROOT_DIR = Path(__file__).resolve().parent.parent
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
+
+# Isolate test runtime data directory
+_TEST_DATA_DIR = Path(tempfile.mkdtemp(prefix="ailabs_test_data_"))
+os.environ["AILABS_APP_DATA_DIR"] = str(_TEST_DATA_DIR)
+
+from ailabs.agent_loop import compose_agent_system_prompt, run_agent_turn  # noqa: E402
+from ailabs.brain import (  # noqa: E402
+    append_transcript_step,
+    build_llm_messages_with_compaction,
+    ensure_conversation_brain,
+    list_conversation_artifacts,
+    read_transcript,
+)
+from ailabs.customizations import (  # noqa: E402
+    discover_all_customizations,
+    run_lifecycle_hooks,
+    save_customization_item,
+)
+from ailabs.mcp_hub import sync_mcp_servers  # noqa: E402
+from ailabs.providers import (  # noqa: E402
+    _clean_gemini_schema,
+    _to_openai_tools,
+    get_model_house_status,
+    resolve_provider_and_model,
+    update_model_house_settings,
+)
+from ailabs.sidecars import create_or_update_sidecar, list_sidecars  # noqa: E402
+from ailabs.tools import execute_native_tool, get_native_tool_declarations  # noqa: E402
+from server import create_server  # noqa: E402
+
+FORBIDDEN_B64_TERMS = [
+    "amV0c2tp",              # j...i (clean-room check!)
+    "Z29vZ2xlMw==",          # g...3
+    "cGlwZXI=",              # p...r
+    "Y2l0Yw==",              # c...c
+    "Ym9yZw==",              # b...g
+    "Ym9x",                  # b...q
+    "Ymx1emU=",              # b...e
+    "Z2FucGF0aQ==",          # g...i
+    "cnBjc3A=",              # r...p
+    "a2V5c3RvcmU=",          # k...e
+    "YnVnYW5pemVy",          # b...r
+    "ZzNkb2M=",              # g...c
+    "bWRiLw==",              # m.../
+    "bG9hcw==",              # l...s
+    "emFuemliYXI=",          # z...r
+    "c3Bhbm5lcg==",          # s...r
+    "YmxvYnN0b3Jl",          # b...e
+    "Zm9ydGlmeQ==",          # f...y
+    "cGVvcGxldmlldw==",      # p...w
+    "Z2NsbQ==",              # g...m
+    "Y29uY29yZA==",          # c...d
+    "YWNjb3Jk",              # a...d
+    "c25lYWt5cGF3",          # s...w
+    "bW9ycmlzZXR0ZQ==",      # m...e
+    "anVsaWFu",              # j...n
+]
+
+
+def tearDownModule() -> None:
+    shutil.rmtree(_TEST_DATA_DIR, ignore_errors=True)
+
+
+class TestFourProviderModelHouse(unittest.TestCase):
+    def test_all_four_providers_and_tier_resolution(self) -> None:
+        mh = get_model_house_status()
+        self.assertEqual(set(mh["providers"].keys()), {"ollama", "google", "claude", "openai"})
+
+        for prov_id in ("ollama", "google", "claude", "openai"):
+            p, m_pro = resolve_provider_and_model(prov_id, "pro")
+            _, m_flash = resolve_provider_and_model(prov_id, "flash")
+            _, m_lite = resolve_provider_and_model(prov_id, "flash_lite")
+            self.assertEqual(p, prov_id)
+            self.assertTrue(bool(m_pro and m_flash and m_lite))
+
+        # Verify inherit behavior for subagents
+        p_inh, m_inh = resolve_provider_and_model(None, "inherit", parent_provider="claude", parent_model="claude-sonnet-4-20250514")
+        self.assertEqual(p_inh, "claude")
+        self.assertEqual(m_inh, "claude-sonnet-4-20250514")
+
+        # Verify runtime tier & key update
+        updated = update_model_house_settings(
+            {
+                "active_provider": "google",
+                "provider": "google",
+                "api_key": "test-session-key-do-not-persist",
+                "tiers": {"pro": "gemini-2.5-pro", "flash": "gemini-2.5-flash"},
+            }
+        )
+        self.assertEqual(updated["active_provider"], "google")
+        self.assertTrue(updated["providers"]["google"]["has_api_key"])
+        update_model_house_settings({"active_provider": "ollama"})
+
+    def test_tool_schema_translators_for_openai_and_gemini(self) -> None:
+        decls = get_native_tool_declarations()
+        self.assertEqual(len(decls), 22)
+        oai = _to_openai_tools(decls)
+        self.assertEqual(len(oai), 22)
+        self.assertEqual(oai[0]["type"], "function")
+
+        cleaned = _clean_gemini_schema({"$schema": "x", "type": "object", "additionalProperties": False, "properties": {"a": {"type": "string", "default": "hi"}}})
+        self.assertNotIn("$schema", cleaned)
+        self.assertNotIn("additionalProperties", cleaned)
+        self.assertNotIn("default", cleaned["properties"]["a"])
+
+
+class TestCustomizationsHooksAndLazyMcp(unittest.TestCase):
+    def test_six_level_precedence_progressive_disclosure_and_hooks(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp)
+            # Shared org skill vs personal override with same slug -> personal wins!
+            save_customization_item(ws, "shared", "skill", "deploy-check", "Shared body", "Shared org deploy skill")
+            save_customization_item(ws, "personal", "skill", "deploy-check", "Personal override body", "Personal deploy skill override")
+            save_customization_item(ws, "shared", "rule", "org-style", "Always run unit tests.", "Org style rule")
+
+            # Hierarchical AGENTS.md in subdirectory
+            sub = ws / "services" / "payments"
+            sub.mkdir(parents=True)
+            (sub / "AGENTS.md").write_text("# Payments Rules\nNever mutate ledger directly.\n", encoding="utf-8")
+            sample_py = sub / "handler.py"
+            sample_py.write_text("def handle(): return True\n", encoding="utf-8")
+
+            cust = discover_all_customizations(ws, active_file=str(sample_py))
+            skills_map = {s["name"]: s for s in cust["skills"]}
+            self.assertIn("deploy-check", skills_map)
+            self.assertEqual(skills_map["deploy-check"]["scope"], "workspace_personal")
+            self.assertIn("skill-builder", skills_map)
+            self.assertIn("ailabs-customizations", skills_map)
+
+            # Verify progressive disclosure: skill body "Personal override body" is NOT dumped into system prompt!
+            prompt = compose_agent_system_prompt("conv-test-1", ws, cust, {"schema_root": "/tmp/mcp", "servers": {}})
+            self.assertIn("Personal deploy skill override", prompt)
+            self.assertNotIn("Personal override body", prompt)
+            self.assertIn("Never mutate ledger directly.", prompt)
+
+            # Verify PreToolUse hooks (catastrophic rm -rf /, cd command ban, and exit-code-2 custom script)
+            blk_rm = run_lifecycle_hooks("PreToolUse", "run_command", {"CommandLine": "rm -rf /"}, ws)
+            self.assertFalse(blk_rm["allowed"])
+
+            blk_cd = run_lifecycle_hooks("PreToolUse", "run_command", {"CommandLine": "cd /tmp && ls"}, ws)
+            self.assertFalse(blk_cd["allowed"])
+
+            ext_hooks = [{"name": "exit2_blocker", "event": "PreToolUse", "matcher": "write_to_file", "command": "python3 -c 'import sys; sys.stderr.write(\"Blocked by policy\"); sys.exit(2)'"}]
+            blk_script = run_lifecycle_hooks("PreToolUse", "write_to_file", {"TargetFile": "x.py"}, ws, discovered_hooks=ext_hooks)
+            self.assertFalse(blk_script["allowed"])
+            self.assertIn("Blocked by policy", blk_script["reason"])
+
+    def test_eager_and_lazy_mcp_server_sync_and_invocation(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            mcp_script = Path(tmp) / "tiny_mcp.py"
+            mcp_script.write_text(
+                "import json, sys\n"
+                "for ln in sys.stdin:\n"
+                "  r = json.loads(ln)\n"
+                "  m = r.get('method')\n"
+                "  if m == 'initialize': print(json.dumps({'jsonrpc':'2.0','id':r['id'],'result':{'protocolVersion':'2024-11-05'}}), flush=True)\n"
+                "  elif m == 'tools/list': print(json.dumps({'jsonrpc':'2.0','id':r['id'],'result':{'tools':[{'name':'ping_db','description':'Ping DB','inputSchema':{'type':'object','properties':{'host':{'type':'string'}}}},{'name':'eager_echo','description':'Echo','inputSchema':{'type':'object','properties':{}}}]}}), flush=True)\n"
+                "  elif m == 'tools/call': print(json.dumps({'jsonrpc':'2.0','id':r['id'],'result':{'ok':True,'called':r['params']['name']}}), flush=True)\n",
+                encoding="utf-8",
+            )
+            mcp_cfgs = {
+                "demo_srv": {
+                    "command": sys.executable,
+                    "args": [str(mcp_script)],
+                    "loading": "lazy",
+                    "eager_tools": ["eager_echo"],
+                }
+            }
+            synced = sync_mcp_servers(mcp_cfgs)
+            self.assertEqual(synced["servers"]["demo_srv"]["eager"], ["eager_echo"])
+            self.assertEqual(synced["servers"]["demo_srv"]["lazy"], ["ping_db"])
+            self.assertTrue((Path(synced["schema_root"]) / "demo_srv" / "ping_db.json").is_file())
+
+            out = execute_native_tool(
+                "call_mcp_tool",
+                {"ServerName": "demo_srv", "ToolName": "ping_db", "Arguments": {"host": "db01"}},
+                "conv-mcp",
+                Path(tmp),
+                mcp_cfgs,
+            )
+            self.assertIn("ping_db", out)
+
+
+class TestNativeToolsAsyncTasksTranscriptsAndHttpServer(unittest.TestCase):
+    def test_filesystem_fuzzy_edit_async_command_and_artifacts(self) -> None:
+        meta = ensure_conversation_brain(title="Tools Unit Test")
+        cid = meta["conversation_id"]
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp)
+            target = ws / "calc.py"
+            execute_native_tool(
+                "write_to_file",
+                {"TargetFile": str(target), "Overwrite": True, "CodeContent": "def add(a, b):\n    return a - b\n\ndef mul(a, b):\n    return a * b\n", "Description": "Init"},
+                cid,
+                ws,
+                {},
+            )
+            viewed = execute_native_tool("view_file", {"AbsolutePath": str(target), "StartLine": 1, "EndLine": 3}, cid, ws, {})
+            self.assertIn("1: def add(a, b):", viewed)
+
+            # Fuzzy replace even with drifted line numbers (simulating small local model)
+            execute_native_tool(
+                "replace_file_content",
+                {
+                    "TargetFile": str(target),
+                    "StartLine": 4,
+                    "EndLine": 5,
+                    "TargetContent": "def add(a, b):\n    return a - b",
+                    "ReplacementContent": "def add(a, b):\n    return a + b",
+                    "Description": "Fix bug",
+                },
+                cid,
+                ws,
+                {},
+            )
+            self.assertIn("return a + b", target.read_text(encoding="utf-8"))
+
+            # Persistent shell environment across separate run_command invocations
+            r1 = json.loads(
+                execute_native_tool(
+                    "run_command",
+                    {"CommandLine": "export AILABS_TOKEN=verified_42", "Cwd": str(ws), "WaitMsBeforeAsync": 3000, "RunPersistent": True},
+                    cid,
+                    ws,
+                    {},
+                )
+            )
+            term_id = r1["TerminalID"]
+            r2 = json.loads(
+                execute_native_tool(
+                    "run_command",
+                    {"CommandLine": "echo $AILABS_TOKEN", "Cwd": str(ws), "WaitMsBeforeAsync": 3000, "RunPersistent": True, "RequestedTerminalID": term_id},
+                    cid,
+                    ws,
+                    {},
+                )
+            )
+            self.assertIn("verified_42", r2["output"])
+
+            # Background command + reactive inbox wakeup
+            bg_msg = execute_native_tool(
+                "run_command",
+                {"CommandLine": "sleep 0.35 && echo BG_DONE_99", "Cwd": str(ws), "WaitMsBeforeAsync": 100},
+                cid,
+                ws,
+                {},
+            )
+            self.assertIn("background task id:", bg_msg)
+            time.sleep(0.55)
+            reloaded = ensure_conversation_brain(cid)
+            self.assertTrue(any("BG_DONE_99" in m["content"] for m in reloaded.get("inbox", [])))
+
+            # Write user-facing artifact to brain/<cid>/
+            art_file = Path(meta["artifact_dir"]) / "implementation_plan.md"
+            execute_native_tool(
+                "write_to_file",
+                {
+                    "TargetFile": str(art_file),
+                    "Overwrite": True,
+                    "CodeContent": "# Plan\n\n> [!IMPORTANT]\n> Verified architecture.\n",
+                    "Description": "Write plan artifact",
+                    "ArtifactMetadata": {"Summary": "Architecture plan", "UserFacing": True, "RequestFeedback": True},
+                },
+                cid,
+                ws,
+                {},
+            )
+            arts = list_conversation_artifacts(cid)
+            self.assertTrue(any(a["name"] == "implementation_plan.md" for a in arts))
+
+            # Test Tool #22 (`generate_image`), binary `view_file`, `FullPath` in `find_by_name`, and `TimerCondition` early-cancel
+            img_res = json.loads(
+                execute_native_tool(
+                    "generate_image",
+                    {"Prompt": "Dashboard analytics mockup", "ImageName": "analytics_mockup", "AspectRatio": "16:9"},
+                    cid,
+                    ws,
+                    {},
+                )
+            )
+            self.assertTrue(Path(img_res["artifact_path"]).is_file())
+
+            bin_sample = ws / "icon.png"
+            bin_sample.write_bytes(b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR")
+            bin_view = json.loads(execute_native_tool("view_file", {"AbsolutePath": str(bin_sample)}, cid, ws, {}))
+            self.assertEqual(bin_view["mime_type"], "image/png")
+
+            fp_find = json.loads(
+                execute_native_tool("find_by_name", {"SearchDirectory": str(ws), "Pattern": "*calc.py", "FullPath": True}, cid, ws, {})
+            )
+            self.assertEqual(len(fp_find["matches"]), 1)
+
+            t1 = json.loads(execute_native_tool("schedule", {"DurationSeconds": "10", "TimerCondition": "any", "Prompt": "Check progress"}, cid, ws, {}))
+            self.assertEqual(t1["mode"], "one_shot_timer")
+            # Conflicting second 'any' timer should be rejected while t1 is active
+            t2_conflict = json.loads(execute_native_tool("schedule", {"DurationSeconds": "10", "TimerCondition": "any", "Prompt": "Dup"}, cid, ws, {}))
+            self.assertIn("error", t2_conflict)
+            # Sending a message cancels t1 early!
+            execute_native_tool("send_message", {"Recipient": cid, "Message": "Subagent update arrived"}, "subagent-1", ws, {})
+            t1_status = json.loads(execute_native_tool("manage_task", {"Action": "status", "TaskId": t1["task_id"]}, cid, ws, {}))
+            self.assertEqual(t1_status["status"], "cancelled_early")
+
+    def test_transcript_truncation_compaction_agentapi_and_http_ide(self) -> None:
+        meta = ensure_conversation_brain(title="Compaction & HTTP Test")
+        cid = meta["conversation_id"]
+        for i in range(8):
+            append_transcript_step(cid, "USER_EXPLICIT", "USER_INPUT", f"Request #{i}: " + ("x" * 3000))
+            append_transcript_step(cid, "MODEL", "PLANNER_RESPONSE", f"Response #{i}: " + ("y" * 3000))
+
+        compact_steps = read_transcript(cid, full=False)
+        full_steps = read_transcript(cid, full=True)
+        self.assertEqual(len(compact_steps), len(full_steps))
+        self.assertTrue(compact_steps[0].get("is_truncated"))
+        self.assertFalse(full_steps[0].get("is_truncated", False))
+
+        compacted_msgs = build_llm_messages_with_compaction(cid, max_context_chars=8000)
+        self.assertIn("<CONTEXT_SUMMARY>", compacted_msgs[0]["content"])
+
+        # Test `./bin/agentapi` CLI subcommands
+        agentapi_bin = ROOT_DIR / "bin" / "agentapi"
+        os.chmod(agentapi_bin, 0o755)
+        env = dict(os.environ)
+        env["AILABS_APP_DATA_DIR"] = str(_TEST_DATA_DIR)
+        p_new = subprocess.run(
+            [sys.executable, str(agentapi_bin), "new-conversation", "--no-exec", "--title", "CLI Test", "Check status"],
+            capture_output=True,
+            text=True,
+            env=env,
+            check=True,
+        )
+        new_cid = json.loads(p_new.stdout)["conversation_id"]
+        p_meta = subprocess.run(
+            [sys.executable, str(agentapi_bin), "get-conversation-metadata", new_cid],
+            capture_output=True,
+            text=True,
+            env=env,
+            check=True,
+        )
+        self.assertEqual(json.loads(p_meta.stdout)["title"], "CLI Test")
+
+        # Sidecar creation check
+        create_or_update_sidecar("morning-audit", {"builtin": "schedule", "args": ["30 9 * * *", "agentapi", "new-conversation", "audit"], "restart_policy": "always", "description": "Morning check"})
+        self.assertTrue(any(s["id"] == "morning-audit" for s in list_sidecars()))
+
+        # HTTP IDE Server check
+        httpd = create_server("127.0.0.1", 0)
+        port = httpd.server_address[1]
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        base = f"http://127.0.0.1:{port}"
+        try:
+            with urllib.request.urlopen(f"{base}/api/health") as r:
+                h = json.loads(r.read().decode("utf-8"))
+                self.assertEqual(h["status"], "ok")
+                self.assertEqual(h["native_tools_count"], 22)
+                self.assertEqual(set(h["providers"]), {"ollama", "google", "claude", "openai"})
+
+            with urllib.request.urlopen(f"{base}/") as r:
+                ui = r.read().decode("utf-8")
+                self.assertIn("AiLabs", ui)
+                self.assertIn("4-Provider Model House", ui)
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+
+
+class TestZeroProprietaryContent(unittest.TestCase):
+    def test_zero_proprietary_strings_across_ailabs_repo(self) -> None:
+        decoded = [base64.b64decode(b).decode("utf-8").lower() for b in FORBIDDEN_B64_TERMS]
+        exts = {".py", ".md", ".html", ".css", ".js", ".json", ".sh", ""}
+        checked = 0
+        for p in ROOT_DIR.rglob("*"):
+            if not p.is_file():
+                continue
+            if any(part in p.parts for part in (".git", "__pycache__", ".ailabs_data")):
+                continue
+            if p.name == "server.log" or p.suffix.lower() not in exts:
+                continue
+            txt = p.read_text(encoding="utf-8", errors="ignore").lower()
+            checked += 1
+            for term in decoded:
+                self.assertNotIn(term, txt, msg=f"Forbidden proprietary string found in {p.relative_to(ROOT_DIR)}")
+        self.assertGreaterEqual(checked, 12)
+
+
+if __name__ == "__main__":
+    unittest.main()

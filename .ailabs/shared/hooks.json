@@ -1,0 +1,11 @@
+{
+  "hooks": [
+    {
+      "name": "block_dotenv_secret_reads",
+      "event": "PreToolUse",
+      "matcher": "view_file",
+      "deny_regex": "(?:^|/|\\\\)\\.env(?:\\.local|\\.production)?\"",
+      "reason": "Reading raw .env secret files is blocked by shared team PreToolUse guardrail."
+    }
+  ]
+}

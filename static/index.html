@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AiLabs — Multi-Provider Agentic Coding IDE &amp; Customization Platform</title>
+  <link rel="stylesheet" href="/static/css/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo">AL</div>
+      <div>
+        <h1>AiLabs</h1>
+        <span class="subtitle">Agentic Coding IDE &bull; Progressive Skills, Rules, Subagents, Hooks &amp; Lazy MCP</span>
+      </div>
+    </div>
+
+    <div class="topbar-controls">
+      <label class="ctrl-label">Provider:</label>
+      <select id="top-provider-select" class="input-sm">
+        <option value="ollama">🏠 Ollama (Local)</option>
+        <option value="google">✨ Google Gemini API</option>
+        <option value="claude">🟣 Anthropic Claude API</option>
+        <option value="openai">🟢 OpenAI API</option>
+      </select>
+
+      <label class="ctrl-label">Model / Tier:</label>
+      <select id="top-model-select" class="input-sm"></select>
+
+      <button id="btn-open-model-house" type="button" class="btn btn-secondary btn-sm">
+        🏛️ Model House &amp; Keys
+      </button>
+      <a href="http://127.0.0.1:8108" target="_blank" rel="noopener" class="btn btn-secondary btn-sm" style="text-decoration:none;" title="Open SkillForge AI Studio (:8108)">
+        ⚡ SkillForge
+      </a>
+      <a href="http://localhost:5000" class="btn btn-secondary btn-sm" style="text-decoration:none;" title="Return to Run Nexus Launcher (:5000)">
+        &larr; Run Nexus
+      </a>
+    </div>
+  </header>
+
+  <div class="ide-grid">
+    <!-- LEFT SIDEBAR: SESSIONS, WORKSPACE EXPLORER & 6-PART CUSTOMIZATIONS -->
+    <aside class="pane pane-left">
+      <div class="section-block">
+        <div class="section-head">
+          <strong>💬 Sessions</strong>
+          <button id="btn-new-session" type="button" class="btn btn-primary btn-xs">+ New</button>
+        </div>
+        <div id="sessions-list" class="scroll-list compact-list"></div>
+      </div>
+
+      <div class="section-block">
+        <div class="section-head">
+          <strong>📁 Active Workspace</strong>
+          <button id="btn-ws-up" type="button" class="btn btn-secondary btn-xs">⬆️ Up</button>
+        </div>
+        <div class="row-inline">
+          <input id="ws-path-input" type="text" class="input-sm" placeholder="/path/to/workspace" />
+          <button id="btn-ws-set" type="button" class="btn btn-secondary btn-xs">Set</button>
+        </div>
+        <div id="ws-file-tree" class="scroll-list tree-list"></div>
+      </div>
+
+      <div class="section-block" style="flex:1;min-height:0;display:flex;flex-direction:column;">
+        <div class="section-head">
+          <strong>🧩 Customizations (Org &amp; Local)</strong>
+          <button id="btn-toggle-new-cust" type="button" class="btn btn-secondary btn-xs">+ Share</button>
+        </div>
+
+        <div id="new-cust-drawer" class="drawer-box" style="display:none;">
+          <div class="row-inline">
+            <select id="cust-scope" class="input-sm">
+              <option value="shared">Team Shared (.ailabs/shared)</option>
+              <option value="personal">Personal (.ailabs/personal)</option>
+              <option value="project">Project (.ailabs)</option>
+              <option value="global">Global (~/.ailabs/config)</option>
+            </select>
+            <select id="cust-type" class="input-sm">
+              <option value="skill">Skill (SKILL.md)</option>
+              <option value="rule">Rule (.md)</option>
+              <option value="agent">Subagent (.json)</option>
+            </select>
+          </div>
+          <input id="cust-name" type="text" class="input-sm" placeholder="slug-name (e.g. deploy-verifier)" style="margin-top:5px;" />
+          <input id="cust-desc" type="text" class="input-sm" placeholder="Trigger description (Use when...)" style="margin-top:5px;" />
+          <textarea id="cust-body" class="input-sm" rows="3" placeholder="Markdown instructions or prompt..." style="margin-top:5px;"></textarea>
+          <button id="btn-save-cust" type="button" class="btn btn-primary btn-xs" style="margin-top:5px;width:100%;">Save Customization</button>
+        </div>
+
+        <div id="customizations-summary" class="scroll-list" style="flex:1;"></div>
+      </div>
+    </aside>
+
+    <!-- CENTER PANE: AGENTIC CONVERSATION, THINKING TRACES, TOOL CALLS & SLASH COMMANDS -->
+    <main class="pane pane-center">
+      <div id="chat-stream" class="chat-stream"></div>
+
+      <div id="interactive-modal-slot"></div>
+
+      <div class="composer-area">
+        <div class="slash-bar">
+          <span class="muted-xs">Slash:</span>
+          <button type="button" class="chip slash-chip" data-cmd="/plan ">/plan</button>
+          <button type="button" class="chip slash-chip" data-cmd="/goal ">/goal</button>
+          <button type="button" class="chip slash-chip" data-cmd="/grill-me ">/grill-me</button>
+          <button type="button" class="chip slash-chip" data-cmd="/owl ">/owl</button>
+          <button type="button" class="chip slash-chip" data-cmd="/teamwork-preview ">/teamwork-preview</button>
+          <button type="button" class="chip slash-chip" data-cmd="/learn ">/learn</button>
+          <button type="button" class="chip slash-chip" data-cmd="/schedule ">/schedule</button>
+        </div>
+        <div class="composer-row">
+          <textarea id="chat-input" class="chat-textarea" rows="3" placeholder="Ask AiLabs to inspect files, edit code, run tests, invoke subagents, or use a SKILL.md..."></textarea>
+          <button id="btn-send-chat" type="button" class="btn btn-primary btn-send">▶ Send</button>
+        </div>
+        <div id="active-context-bar" class="muted-xs" style="margin-top:5px;">
+          Context Metadata: No file open in editor (click a file on the left to attach active file &amp; cursor line).
+        </div>
+      </div>
+    </main>
+
+    <!-- RIGHT PANE: EDITOR, ARTIFACTS, SUBAGENTS/TASKS & 4-PROVIDER MODEL HOUSE -->
+    <aside class="pane pane-right">
+      <div class="right-tabs">
+        <button type="button" class="rtab active" data-rtab="editor">📝 Editor</button>
+        <button type="button" class="rtab" data-rtab="artifacts">📄 Artifacts</button>
+        <button type="button" class="rtab" data-rtab="runtime">🤖 Runtime &amp; Logs</button>
+        <button type="button" class="rtab" data-rtab="models">🏛️ Model House</button>
+      </div>
+
+      <!-- TAB 1: CODE EDITOR -->
+      <div id="rpane-editor" class="rpane active">
+        <div class="section-head">
+          <code id="editor-filepath" class="filepath-label">Select a file from workspace tree</code>
+          <button id="btn-save-file" type="button" class="btn btn-secondary btn-xs">💾 Save</button>
+        </div>
+        <textarea id="code-editor" class="code-editor" spellcheck="false" placeholder="Click any file in the left Workspace Explorer to view or edit it here. Your active file path and cursor line are automatically attached as <ADDITIONAL_METADATA> on agent turns."></textarea>
+      </div>
+
+      <!-- TAB 2: BRAIN ARTIFACTS -->
+      <div id="rpane-artifacts" class="rpane">
+        <div class="section-head">
+          <strong>Conversation Artifacts (<code>brain/&lt;id&gt;/</code>)</strong>
+        </div>
+        <div id="artifacts-list" class="compact-list"></div>
+        <pre id="artifact-viewer" class="code-viewer" style="flex:1;margin-top:8px;">Artifacts created via write_to_file (plans, reports, Mermaid diagrams) appear here.</pre>
+      </div>
+
+      <!-- TAB 3: SUBAGENTS, BACKGROUND TASKS & JSONL TRANSCRIPT -->
+      <div id="rpane-runtime" class="rpane">
+        <div class="section-head"><strong>Active Subagents &amp; Background Tasks</strong></div>
+        <div id="runtime-monitor" class="compact-list"></div>
+        <div class="section-head" style="margin-top:10px;"><strong>Live <code>transcript.jsonl</code></strong></div>
+        <pre id="transcript-viewer" class="code-viewer" style="flex:1;"></pre>
+      </div>
+
+      <!-- TAB 4: 4-PROVIDER MODEL HOUSE (OLLAMA, GOOGLE GEMINI, CLAUDE, OPENAI) -->
+      <div id="rpane-models" class="rpane">
+        <div class="section-head">
+          <strong>4-Provider Model House</strong>
+          <button id="btn-refresh-providers" type="button" class="btn btn-secondary btn-xs">↻ Refresh Ollama</button>
+        </div>
+        <p class="muted-xs" style="margin-bottom:8px;">
+          Switch seamlessly between <strong>Local Ollama</strong>, <strong>Google Gemini</strong>, <strong>Anthropic Claude</strong>, and <strong>OpenAI</strong>. API keys are held in session memory (or read from <code>.env</code>) and never written into transcripts.
+        </p>
+
+        <label class="field-lbl">🏠 Ollama Base URL</label>
+        <input id="mh-ollama-url" type="text" class="input-sm" value="http://127.0.0.1:11434" />
+        <div id="mh-ollama-status" class="muted-xs" style="margin:4px 0 10px 0;"></div>
+
+        <label class="field-lbl">✨ Google API Key (<code>GEMINI_API_KEY</code>)</label>
+        <input id="mh-google-key" type="password" class="input-sm" placeholder="AIza... (or set GEMINI_API_KEY in env)" autocomplete="off" />
+
+        <label class="field-lbl" style="margin-top:8px;">🟣 Anthropic Claude Key (<code>ANTHROPIC_API_KEY</code>)</label>
+        <input id="mh-claude-key" type="password" class="input-sm" placeholder="Paste Anthropic API key (or set ANTHROPIC_API_KEY)" autocomplete="off" />
+
+        <label class="field-lbl" style="margin-top:8px;">🟢 OpenAI API Key (<code>OPENAI_API_KEY</code>)</label>
+        <input id="mh-openai-key" type="password" class="input-sm" placeholder="sk-... (or set OPENAI_API_KEY in env)" autocomplete="off" />
+
+        <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--border);">
+          <strong style="font-size:0.8rem;">Model Tier Mapping (for Active Provider)</strong>
+          <label class="field-lbl" style="margin-top:6px;"><code>pro</code> Tier (Deep Reasoning &amp; Multi-File Refactors)</label>
+          <input id="mh-tier-pro" type="text" class="input-sm" />
+          <label class="field-lbl" style="margin-top:6px;"><code>flash</code> Tier (Fast Research &amp; Subagents)</label>
+          <input id="mh-tier-flash" type="text" class="input-sm" />
+          <label class="field-lbl" style="margin-top:6px;"><code>flash_lite</code> Tier (Lightweight Routing)</label>
+          <input id="mh-tier-lite" type="text" class="input-sm" />
+        </div>
+
+        <button id="btn-save-model-house" type="button" class="btn btn-primary" style="margin-top:12px;width:100%;">
+          ✓ Save Model House Configuration
+        </button>
+      </div>
+    </aside>
+  </div>
+
+  <script src="/static/js/app.js"></script>
+</body>
+</html>
