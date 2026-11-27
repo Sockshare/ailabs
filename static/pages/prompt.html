@@ -25,9 +25,24 @@
         <div class="row">
           <button id="btn-toggle-history" type="button" class="btn btn-ghost btn-xs" title="Toggle conversation sidebar">☰ History</button>
           <span id="session-title-label" class="muted-sm">New Conversation</span>
+          <span id="context-status-badge" class="context-badge fresh">Fresh context</span>
         </div>
         <div class="row">
+          <button id="btn-new-chat-top" type="button" class="btn btn-secondary btn-xs" title="Start a brand-new chat with a clean, empty context">+ New Chat</button>
           <a href="/skills" class="btn btn-ghost btn-xs">Browse Skills →</a>
+        </div>
+      </div>
+
+      <!-- Live Model Loading Progress Bar (Appears when switching models) -->
+      <div id="prompt-model-loader" class="model-loader-banner" role="status" aria-live="polite">
+        <div class="model-loader-inner">
+          <div class="model-loader-meta">
+            <span id="prompt-loader-label">Loading model into memory...</span>
+            <span id="prompt-loader-timer" class="muted-sm" style="font-family:var(--font-mono);">0.0s</span>
+          </div>
+          <div class="model-progress-track">
+            <div id="prompt-loader-fill" class="model-progress-fill"></div>
+          </div>
         </div>
       </div>
 

@@ -442,6 +442,25 @@ class TestNativeToolsAsyncTasksTranscriptsAndHttpServer(unittest.TestCase):
                     self.assertIn(expected_title, ui)
                     self.assertIn("/static/css/app.css", ui)
                     self.assertIn("/static/js/common.js", ui)
+                    if page_path == "/":
+                        self.assertIn("prompt-model-loader", ui)
+                        self.assertIn("btn-new-chat-top", ui)
+
+            # Live loaded models & preload endpoint check
+            with urllib.request.urlopen(f"{base}/api/providers/loaded") as r:
+                ld = json.loads(r.read().decode("utf-8"))
+                self.assertIn("loaded_models", ld)
+
+            pre_req = urllib.request.Request(
+                f"{base}/api/providers/preload",
+                data=json.dumps({"provider": "openai", "model": "pro"}).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(pre_req) as r:
+                pre = json.loads(r.read().decode("utf-8"))
+                self.assertEqual(pre["provider"], "openai")
+                self.assertIn("message", pre)
 
             # Embedded SkillForge Studio HTML & API routes mounted inside AiLabs
             with urllib.request.urlopen(f"{base}/skillforge-studio") as r:

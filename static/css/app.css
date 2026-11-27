@@ -957,6 +957,86 @@ code {
 .settings-pane { display: none; max-width: 740px; }
 .settings-pane.active { display: block; }
 
+/* ============================================================================
+   MODEL LOADING PROGRESS BAR (LIVE OLLAMA RAM PRELOAD INDICATOR)
+   ============================================================================ */
+.model-loader-banner {
+  display: none;
+  background: rgba(15, 20, 32, 0.96);
+  border-bottom: 1px solid var(--border);
+  padding: 10px 24px;
+  flex-shrink: 0;
+}
+.model-loader-banner.visible { display: block; }
+.model-loader-banner.card-variant {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  margin-bottom: 18px;
+  padding: 12px 16px;
+}
+.model-loader-inner {
+  max-width: 820px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.model-loader-banner.card-variant .model-loader-inner { max-width: none; }
+.model-loader-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+.model-progress-track {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: #1e293b;
+  overflow: hidden;
+  position: relative;
+}
+.model-progress-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #6366f1, #38bdf8, #6366f1);
+  background-size: 200% 100%;
+  transition: width 0.28s ease;
+  animation: ailabsShimmer 1.4s linear infinite;
+}
+.model-progress-fill.done {
+  background: var(--emerald);
+  animation: none;
+}
+.model-progress-fill.error {
+  background: var(--red);
+  animation: none;
+}
+@keyframes ailabsShimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+.context-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.75rem;
+  color: var(--muted);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 2px 10px;
+}
+.context-badge.fresh {
+  color: #6ee7b7;
+  border-color: rgba(16, 185, 129, 0.4);
+  background: var(--emerald-soft);
+}
+
 /* Responsive */
 @media (max-width: 1024px) {
   .grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }

@@ -32,6 +32,19 @@
       </div>
     </div>
 
+    <!-- Live Local Ollama Model Loading Progress Bar -->
+    <div id="gl-model-loader" class="model-loader-banner card-variant" role="status" aria-live="polite">
+      <div class="model-loader-inner">
+        <div class="model-loader-meta">
+          <span id="gl-loader-label">Loading local Ollama model into memory...</span>
+          <span id="gl-loader-timer" class="muted-sm" style="font-family:var(--font-mono);">0.0s</span>
+        </div>
+        <div class="model-progress-track">
+          <div id="gl-loader-fill" class="model-progress-fill"></div>
+        </div>
+      </div>
+    </div>
+
     <!-- Clean 2-Column Lab Bench -->
     <div class="guardrails-grid">
       <!-- Left: Prompt Probe + Defense Layer Switches + Collapsible Sandbox Setup -->

@@ -28,7 +28,12 @@ from ailabs.brain import (
 from ailabs.customizations import discover_all_customizations, save_customization_item
 from ailabs.guardrails_lab import list_guardrail_scenarios, run_guardrail_evaluation
 from ailabs.mcp_hub import sync_mcp_servers
-from ailabs.providers import get_model_house_status, update_model_house_settings
+from ailabs.providers import (
+    get_model_house_status,
+    get_ollama_loaded_models,
+    preload_model,
+    update_model_house_settings,
+)
 from ailabs.sidecars import create_or_update_sidecar, list_sidecars, reconcile_sidecars
 from ailabs.skillforge_mount import handle_skillforge_delete, handle_skillforge_get, handle_skillforge_post
 from ailabs.tools import get_active_subagents, get_background_tasks, get_native_tool_declarations
@@ -95,6 +100,10 @@ class AiLabsRequestHandler(BaseHTTPRequestHandler):
 
         if route == "/api/providers":
             self._send_json(get_model_house_status())
+            return
+
+        if route == "/api/providers/loaded":
+            self._send_json({"loaded_models": get_ollama_loaded_models()})
             return
 
         if route == "/api/workspace/tree":
@@ -248,6 +257,10 @@ class AiLabsRequestHandler(BaseHTTPRequestHandler):
 
         if route == "/api/providers":
             self._send_json(update_model_house_settings(body))
+            return
+
+        if route == "/api/providers/preload":
+            self._send_json(preload_model(body.get("provider"), body.get("model") or "pro"))
             return
 
         if route == "/api/workspace/file":

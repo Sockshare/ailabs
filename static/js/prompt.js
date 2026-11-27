@@ -76,13 +76,58 @@ async function loadSessions(selectId = "") {
   }
 }
 
+function updateContextBadge(steps) {
+  const badge = document.getElementById("context-status-badge");
+  if (!badge) return;
+  const userTurns = (steps || []).filter((s) => s.type === "USER_INPUT").length;
+  if (userTurns === 0) {
+    badge.className = "context-badge fresh";
+    badge.textContent = "Fresh context";
+  } else {
+    badge.className = "context-badge";
+    badge.textContent = `${userTurns} ${userTurns === 1 ? "turn" : "turns"} in context`;
+  }
+}
+
+async function startFreshChat() {
+  const provider = document.getElementById("provider-select").value;
+  const model = document.getElementById("model-select").value || "pro";
+  const resp = await fetch("/api/conversations", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ title: `New Chat · ${new Date().toLocaleTimeString()}`, provider, model })
+  });
+  if (!resp.ok) return;
+  const d = await resp.json();
+  activeConversationId = d.conversation.conversation_id;
+
+  // Clear URL ?skill= param if present so reload stays clean
+  if (window.location.search) {
+    window.history.replaceState({}, "", "/");
+  }
+  const inp = document.getElementById("prompt-input");
+  if (inp) {
+    inp.value = "";
+    inp.focus();
+  }
+  await loadSessions(activeConversationId);
+
+  const badge = document.getElementById("context-status-badge");
+  if (badge) {
+    badge.className = "context-badge fresh";
+    badge.textContent = "✓ Fresh context started";
+  }
+}
+
 async function loadSessionDetail(cid) {
   const resp = await fetch(`/api/conversations/${encodeURIComponent(cid)}`);
   if (!resp.ok) return;
   const data = await resp.json();
   const lbl = document.getElementById("session-title-label");
   if (lbl) lbl.textContent = data.metadata?.title || "Active Session";
-  renderTranscript(data.transcript || [], data.metadata || {});
+  const steps = data.transcript || [];
+  updateContextBadge(steps);
+  renderTranscript(steps, data.metadata || {});
 }
 
 function renderTranscript(steps, meta) {
@@ -258,6 +303,14 @@ document.addEventListener("DOMContentLoaded", async () => {
   syncWebButton();
   bindArrowKeyScrolling(() => document.getElementById("chat-feed"));
 
+  const preloadPromptModel = createModelPreloader({
+    bannerId: "prompt-model-loader",
+    labelId: "prompt-loader-label",
+    timerId: "prompt-loader-timer",
+    fillId: "prompt-loader-fill",
+    actionBtnIds: ["btn-send"]
+  });
+
   document.getElementById("btn-toggle-history").addEventListener("click", () => {
     document.getElementById("prompt-layout").classList.toggle("sidebar-hidden");
   });
@@ -278,28 +331,24 @@ document.addEventListener("DOMContentLoaded", async () => {
   });
 
   document.getElementById("provider-select").addEventListener("change", async (e) => {
-    populateModels(e.target.value);
+    const prov = e.target.value;
+    populateModels(prov);
     await fetch("/api/providers", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ active_provider: e.target.value })
+      body: JSON.stringify({ active_provider: prov })
     });
-    refreshGlobalNavMeta();
+    const selectedModel = document.getElementById("model-select").value || "pro";
+    preloadPromptModel(prov, selectedModel);
   });
 
-  document.getElementById("btn-new-chat").addEventListener("click", async () => {
-    const provider = document.getElementById("provider-select").value;
-    const model = document.getElementById("model-select").value || "pro";
-    const resp = await fetch("/api/conversations", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ title: `Chat ${new Date().toLocaleTimeString()}`, provider, model })
-    });
-    if (resp.ok) {
-      const d = await resp.json();
-      await loadSessions(d.conversation.conversation_id);
-    }
+  document.getElementById("model-select").addEventListener("change", (e) => {
+    const prov = document.getElementById("provider-select").value;
+    preloadPromptModel(prov, e.target.value || "pro");
   });
+
+  document.getElementById("btn-new-chat").addEventListener("click", startFreshChat);
+  document.getElementById("btn-new-chat-top").addEventListener("click", startFreshChat);
 
   document.getElementById("btn-send").addEventListener("click", sendTurn);
   document.getElementById("prompt-input").addEventListener("keydown", (e) => {

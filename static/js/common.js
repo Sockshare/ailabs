@@ -201,3 +201,85 @@ function bindArrowKeyScrolling(getTargetFn) {
     }
   });
 }
+
+function createModelPreloader({ bannerId, labelId, timerId, fillId, actionBtnIds = [] }) {
+  let seq = 0;
+  let tickTimer = null;
+  let hideTimer = null;
+
+  function setDisabled(flag) {
+    actionBtnIds.forEach((id) => {
+      const b = document.getElementById(id);
+      if (b) b.disabled = flag;
+    });
+  }
+
+  return async function preload(provider, modelOrTier) {
+    const banner = document.getElementById(bannerId);
+    const label = document.getElementById(labelId);
+    const timerEl = document.getElementById(timerId);
+    const fill = document.getElementById(fillId);
+    if (!banner || !label || !fill) return null;
+
+    const mySeq = ++seq;
+    if (tickTimer) clearInterval(tickTimer);
+    if (hideTimer) clearTimeout(hideTimer);
+
+    const startedAt = Date.now();
+    let pct = 12;
+    banner.classList.add("visible");
+    fill.className = "model-progress-fill";
+    fill.style.width = `${pct}%`;
+    label.textContent = `Loading ${modelOrTier} (${provider}) into memory...`;
+    if (timerEl) timerEl.textContent = "0.0s";
+    setDisabled(true);
+
+    tickTimer = setInterval(() => {
+      if (mySeq !== seq) return;
+      const sec = ((Date.now() - startedAt) / 1000).toFixed(1);
+      pct = Math.min(90, pct + (pct < 55 ? 6 : pct < 78 ? 2.5 : 0.7));
+      fill.style.width = `${pct.toFixed(1)}%`;
+      if (timerEl) timerEl.textContent = `${sec}s`;
+    }, 250);
+
+    try {
+      const resp = await fetch("/api/providers/preload", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ provider, model: modelOrTier })
+      });
+      const data = await resp.json();
+      if (mySeq !== seq) return data;
+
+      clearInterval(tickTimer);
+      tickTimer = null;
+      fill.style.width = "100%";
+
+      if (data.ok) {
+        fill.classList.add("done");
+        label.textContent = `✓ ${data.message || `${data.model} ready`}`;
+        if (timerEl) timerEl.textContent = data.already_loaded ? "In RAM" : `${((data.elapsed_ms || 0) / 1000).toFixed(1)}s`;
+        hideTimer = setTimeout(() => {
+          if (mySeq === seq) banner.classList.remove("visible");
+        }, 3800);
+      } else {
+        fill.classList.add("error");
+        label.textContent = data.message || `Could not load ${modelOrTier}`;
+        if (timerEl) timerEl.textContent = "Notice";
+      }
+      refreshGlobalNavMeta();
+      return data;
+    } catch (err) {
+      if (mySeq !== seq) return null;
+      clearInterval(tickTimer);
+      tickTimer = null;
+      fill.style.width = "100%";
+      fill.classList.add("error");
+      label.textContent = `Model load failed: ${err}`;
+      if (timerEl) timerEl.textContent = "Error";
+      return null;
+    } finally {
+      if (mySeq === seq) setDisabled(false);
+    }
+  };
+}

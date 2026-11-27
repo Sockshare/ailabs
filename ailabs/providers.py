@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import time
 import urllib.error
 import urllib.request
 import uuid
@@ -283,6 +284,110 @@ def resolve_provider_and_model(
     if tier_or_model:
         return prov, tier_or_model
     return prov, tiers["pro"]
+
+
+def get_ollama_loaded_models(base_url: Optional[str] = None) -> List[Dict[str, Any]]:
+    """Query Ollama `/api/ps` to see which models are currently loaded in RAM/VRAM."""
+    url = (base_url or _ACTIVE_SETTINGS["ollama_base_url"] or "http://127.0.0.1:11434").rstrip("/")
+    try:
+        req = urllib.request.Request(f"{url}/api/ps", headers={"User-Agent": "AiLabs/1.0"})
+        with urllib.request.urlopen(req, timeout=2.5) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        loaded: List[Dict[str, Any]] = []
+        for m in data.get("models", []):
+            name = (m.get("name") or m.get("model") or "").strip()
+            if not name:
+                continue
+            size_bytes = int(m.get("size") or 0)
+            vram_bytes = int(m.get("size_vram") or 0)
+            loaded.append(
+                {
+                    "name": name,
+                    "size_mb": round(size_bytes / (1024 * 1024), 1),
+                    "size_vram_mb": round(vram_bytes / (1024 * 1024), 1),
+                    "expires_at": m.get("expires_at") or "",
+                }
+            )
+        return loaded
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def preload_model(provider: Optional[str] = None, tier_or_model: str = "pro") -> Dict[str, Any]:
+    """Warm-load a local Ollama model into RAM (or validate cloud API key readiness)."""
+    prov, model = resolve_provider_and_model(provider, tier_or_model)
+    t0 = time.monotonic()
+
+    if prov != "ollama":
+        has_key = bool(get_provider_api_key(prov))
+        return {
+            "ok": has_key,
+            "loaded": has_key,
+            "already_loaded": has_key,
+            "provider": prov,
+            "model": model,
+            "elapsed_ms": int((time.monotonic() - t0) * 1000),
+            "message": f"{prov.upper()} / {model} ready" if has_key else f"Configure API key for {prov.upper()} in Settings",
+        }
+
+    url = (_ACTIVE_SETTINGS["ollama_base_url"] or "http://127.0.0.1:11434").rstrip("/")
+    loaded_before = get_ollama_loaded_models(url)
+    existing = next((m for m in loaded_before if m["name"] == model or m["name"].split(":")[0] == model), None)
+    if existing:
+        return {
+            "ok": True,
+            "loaded": True,
+            "already_loaded": True,
+            "provider": "ollama",
+            "model": model,
+            "size_mb": existing["size_mb"],
+            "elapsed_ms": int((time.monotonic() - t0) * 1000),
+            "loaded_models": loaded_before,
+            "message": f"{model} already warm in memory ({existing['size_mb']} MB)",
+        }
+
+    try:
+        payload = {
+            "model": model,
+            "prompt": "",
+            "stream": False,
+            "keep_alive": "30m",
+            "options": {"num_ctx": int(_ACTIVE_SETTINGS.get("num_ctx") or 4096)},
+        }
+        req = urllib.request.Request(
+            f"{url}/api/generate",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json", "User-Agent": "AiLabs/1.0"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=180) as resp:
+            resp.read()
+        loaded_after = get_ollama_loaded_models(url)
+        now_item = next((m for m in loaded_after if m["name"] == model or m["name"].split(":")[0] == model), None)
+        size_mb = now_item["size_mb"] if now_item else 0.0
+        elapsed_ms = int((time.monotonic() - t0) * 1000)
+        return {
+            "ok": True,
+            "loaded": True,
+            "already_loaded": False,
+            "provider": "ollama",
+            "model": model,
+            "size_mb": size_mb,
+            "elapsed_ms": elapsed_ms,
+            "loaded_models": loaded_after,
+            "message": f"{model} loaded into memory ({size_mb} MB) in {(elapsed_ms / 1000):.1f}s" if size_mb else f"{model} loaded in {(elapsed_ms / 1000):.1f}s",
+        }
+    except Exception as exc:  # noqa: BLE001
+        return {
+            "ok": False,
+            "loaded": False,
+            "already_loaded": False,
+            "provider": "ollama",
+            "model": model,
+            "elapsed_ms": int((time.monotonic() - t0) * 1000),
+            "error": str(exc),
+            "message": f"Failed to load {model}: {exc}",
+        }
 
 
 # ============================================================================

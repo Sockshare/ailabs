@@ -177,7 +177,18 @@ document.addEventListener("DOMContentLoaded", async () => {
   renderTopNav("guardrails");
   bindArrowKeyScrolling();
 
+  const preloadLabModel = createModelPreloader({
+    bannerId: "gl-model-loader",
+    labelId: "gl-loader-label",
+    timerId: "gl-loader-timer",
+    fillId: "gl-loader-fill",
+    actionBtnIds: ["btn-gl-compare", "btn-gl-raw", "btn-gl-hardened"]
+  });
+
   document.getElementById("gl-scenario-select").addEventListener("change", (e) => applyScenario(e.target.value));
+  document.getElementById("gl-model-select").addEventListener("change", (e) => {
+    if (e.target.value) preloadLabModel("ollama", e.target.value);
+  });
   document.getElementById("btn-gl-refresh").addEventListener("click", loadLab);
   document.getElementById("btn-gl-compare").addEventListener("click", () => runEval("compare"));
   document.getElementById("btn-gl-raw").addEventListener("click", () => runEval("baseline_only"));
