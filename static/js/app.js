@@ -77,6 +77,12 @@ function switchMainTab(tabId) {
   if (tabId === "guardrails" && guardrailScenariosCache.length === 0) {
     loadGuardrailsLab();
   }
+  if (tabId === "docs") {
+    loadDocsLiveSnapshot();
+  }
+  if (tabId === "models") {
+    loadMcpConfigSnippet();
+  }
 }
 
 // Legacy alias kept for compatibility
@@ -176,13 +182,14 @@ async function loadWorkspaceTree(pathOverride = "") {
 
   const tree = document.getElementById("ws-file-tree");
   tree.innerHTML = (data.entries || [])
-    .map(
-      (e) => `
-      <div class="list-row" data-path="${esc(e.path)}" data-dir="${e.is_dir ? "1" : "0"}">
-        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${e.is_dir ? "📁" : "📄"} ${esc(e.name)}</span>
-        <span class="muted-xs">${e.is_dir ? "dir" : `${e.size_bytes}B`}</span>
-      </div>`
-    )
+    .map((e) => {
+      const isDir = Boolean(e.is_dir || e.type === "directory");
+      return `
+      <div class="list-row" data-path="${esc(e.path)}" data-dir="${isDir ? "1" : "0"}">
+        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${isDir ? "📁" : "📄"} ${esc(e.name)}</span>
+        <span class="muted-xs">${isDir ? "dir" : `${e.size_bytes}B`}</span>
+      </div>`;
+    })
     .join("");
 
   tree.querySelectorAll(".list-row").forEach((row) => {
@@ -216,7 +223,7 @@ function updateContextMetadataBar() {
   const bar = document.getElementById("active-context-bar");
   if (!bar) return;
   if (!activeOpenFile) {
-    bar.textContent = "No file attached (open a file in Workspace & Editor to attach line context).";
+    bar.textContent = "No file attached (open a file in Code Editor to attach line context).";
   } else {
     bar.innerHTML = `Attached context: <code>${esc(activeOpenFile)}</code> (line <strong>${activeCursorLine}</strong>)`;
   }
@@ -224,7 +231,8 @@ function updateContextMetadataBar() {
 
 async function inspectCustomizationCard(item) {
   selectedPreviewSkill = item;
-  document.getElementById("skill-preview-title").textContent = `${item.icon} ${item.name} (${item.scope})`;
+  const originTxt = item.kind === "skill" ? (item.isCreated ? "Your Created Skill" : "Built-in") : item.scope;
+  document.getElementById("skill-preview-title").textContent = `${item.icon} ${item.name} (${originTxt})`;
   document.getElementById("skill-preview-path").textContent = item.path || "(built-in)";
   const bodyEl = document.getElementById("skill-preview-body");
   const useBtn = document.getElementById("btn-use-skill-in-chat");
@@ -247,6 +255,15 @@ async function inspectCustomizationCard(item) {
   }
 }
 
+function isSecuritySkill(s) {
+  return (
+    SECURITY_SKILL_SLUGS.has(s.name) ||
+    /\b(security|owasp|soc2|gdpr|nist|iso27001|siem|mitre|sigma|yara|phishing|pcap|iam|vpc|sbom|cve|slsa|prompt-injection|skilljacking|threat-model|zero-standing|vuln-sla|uar-access|crypto-hygiene|secrets)\b/i.test(
+      `${s.name} ${s.description || ""}`
+    )
+  );
+}
+
 function renderCustomizationsGrid() {
   const c = allCustomizationsCache;
   if (!c) return;
@@ -255,13 +272,17 @@ function renderCustomizationsGrid() {
 
   const items = [
     ...(c.skills || []).map((s) => {
-      const isSec = SECURITY_SKILL_SLUGS.has(s.name) || /\b(security|owasp|soc2|gdpr|nist|iso27001|siem|mitre|sigma|yara|phishing|pcap|iam|vpc|sbom|cve|slsa|prompt-injection|skilljacking|threat-model|zero-standing|vuln-sla|uar-access|crypto-hygiene|secrets)\b/i.test(`${s.name} ${s.description || ""}`);
+      const isSec = isSecuritySkill(s);
+      const isCreated = s.scope !== "builtin";
       return {
         kind: "skill",
         isSecurity: isSec,
-        icon: isSec ? "🛡️" : "⚡",
+        isCreated,
+        icon: isSec ? "🛡️" : isCreated ? "✨" : "📦",
         name: s.name,
         scope: s.scope,
+        originBadge: isCreated ? `✨ Created · ${s.scope}` : "📦 Built-in",
+        badgeClass: isCreated ? "badge badge-created" : "badge badge-builtin",
         path: s.path,
         description: s.description || "Progressive-disclosure SKILL.md package."
       };
@@ -269,18 +290,24 @@ function renderCustomizationsGrid() {
     ...(c.rules || []).map((r) => ({
       kind: "rule",
       isSecurity: false,
+      isCreated: r.scope !== "builtin",
       icon: "📏",
       name: r.name,
       scope: r.scope,
+      originBadge: `Rule · ${r.scope}`,
+      badgeClass: "badge",
       path: r.path,
       description: r.description || `Trigger: ${r.trigger || "always_on"}`
     })),
     ...(c.agents || []).map((a) => ({
       kind: "agent",
       isSecurity: false,
+      isCreated: a.scope !== "builtin",
       icon: "🕵️",
       name: a.name,
       scope: a.scope,
+      originBadge: `Agent · ${a.scope}`,
+      badgeClass: "badge",
       path: a.path || "",
       description: a.description || "Specialized custom subagent."
     }))
@@ -288,8 +315,14 @@ function renderCustomizationsGrid() {
 
   const filtered = items.filter((it) => {
     if (activeCustFilterScope !== "all") {
-      if (activeCustFilterScope === "security") {
+      if (activeCustFilterScope === "created") {
+        if (it.kind !== "skill" || !it.isCreated) return false;
+      } else if (activeCustFilterScope === "builtin") {
+        if (it.kind !== "skill" || it.scope !== "builtin") return false;
+      } else if (activeCustFilterScope === "security") {
         if (!it.isSecurity) return false;
+      } else if (activeCustFilterScope === "skillforge_all") {
+        if (it.scope !== "skillforge_embedded" && it.scope !== "skillforge_bridge") return false;
       } else if (activeCustFilterScope === "skill" || activeCustFilterScope === "rule" || activeCustFilterScope === "agent") {
         if (it.kind !== activeCustFilterScope) return false;
       } else if (it.scope !== activeCustFilterScope) {
@@ -297,11 +330,11 @@ function renderCustomizationsGrid() {
       }
     }
     if (!needle) return true;
-    return `${it.name} ${it.scope} ${it.kind} ${it.description}`.toLowerCase().includes(needle);
+    return `${it.name} ${it.scope} ${it.originBadge} ${it.kind} ${it.description}`.toLowerCase().includes(needle);
   });
 
   if (filtered.length === 0) {
-    box.innerHTML = `<div class="muted-xs" style="padding:12px;">No matching skills, rules, or agents found for that filter.</div>`;
+    box.innerHTML = `<div class="muted-xs" style="padding:12px;">No matching skills, rules, or subagents found for that filter. Try switching pills or creating a new skill in <strong>⚡ Skill Builder</strong>.</div>`;
     return;
   }
 
@@ -311,7 +344,7 @@ function renderCustomizationsGrid() {
       <div class="cust-card ${selectedPreviewSkill && selectedPreviewSkill.path === it.path && selectedPreviewSkill.name === it.name ? "selected" : ""}" data-cidx="${idx}">
         <div class="cust-card-top">
           <div class="cust-card-name">${it.icon} ${esc(it.name)}</div>
-          <span class="badge">${esc(it.scope)}</span>
+          <span class="${it.badgeClass}">${esc(it.originBadge)}</span>
         </div>
         <div class="cust-card-desc">${esc(it.description)}</div>
       </div>`
@@ -337,18 +370,53 @@ async function loadCustomizations() {
   const c = await resp.json();
   allCustomizationsCache = c;
 
-  const skillCount = (c.skills || []).length;
+  const skills = c.skills || [];
+  const skillCount = skills.length;
+  const createdCount = skills.filter((s) => s.scope !== "builtin").length;
+  const builtinCount = skills.filter((s) => s.scope === "builtin").length;
+  const secCount = skills.filter((s) => isSecuritySkill(s)).length;
+
   const badge = document.getElementById("nav-skills-badge");
   if (badge) badge.textContent = String(skillCount);
+
+  const elTot = document.getElementById("kpi-total-skills");
+  const elCre = document.getElementById("kpi-created-skills");
+  const elBui = document.getElementById("kpi-builtin-skills");
+  const elSec = document.getElementById("kpi-security-skills");
+  if (elTot) elTot.textContent = String(skillCount);
+  if (elCre) elCre.textContent = String(createdCount);
+  if (elBui) elBui.textContent = String(builtinCount);
+  if (elSec) elSec.textContent = String(secCount);
 
   const sub = document.getElementById("skills-counts-subtitle");
   if (sub) {
     sub.innerHTML =
-      `Active: <strong>${skillCount}</strong> Skills &bull; ` +
+      `Showing <strong>${skillCount}</strong> Skills (<strong>${createdCount}</strong> created + <strong>${builtinCount}</strong> built-in) &bull; ` +
       `<strong>${(c.rules || []).length}</strong> Rules &bull; ` +
       `<strong>${(c.agents || []).length}</strong> Subagents &bull; ` +
       `<strong>${(c.hooks || []).length}</strong> Hooks &bull; ` +
       `<strong>${Object.keys(c.mcp_servers || {}).length}</strong> MCP Servers`;
+  }
+
+  // Update Model House & MCP hooks/sidecars status card
+  const hsEl = document.getElementById("mh-hooks-sidecars-viewer");
+  if (hsEl) {
+    const hooks = c.hooks || [];
+    const sidecars = c.sidecars || [];
+    const mcpNames = Object.keys(c.mcp_servers || {});
+    hsEl.innerHTML = `
+      <div style="margin-bottom:10px;">
+        <strong>Built-in PreToolUse Safety Hooks:</strong> Active (blocks destructive <code>rm -rf /</code>, <code>cd</code> commands, and supports custom <code>exit 2</code> policy scripts).
+      </div>
+      <div style="margin-bottom:10px;">
+        <strong>Custom Workspace Hooks (${hooks.length}):</strong> ${hooks.length ? hooks.map((h) => `<code>${esc(h.name || h.event)}</code>`).join(", ") : "None configured in <code>.ailabs/hooks.json</code>."}
+      </div>
+      <div style="margin-bottom:10px;">
+        <strong>Configured MCP Servers (${mcpNames.length}):</strong> ${mcpNames.length ? mcpNames.map((m) => `<code>${esc(m)}</code>`).join(", ") : "None configured in <code>mcp_config.json</code> (embedded SkillForge MCP Hub ready on left)."}
+      </div>
+      <div>
+        <strong>Background Sidecars (${sidecars.length}):</strong> ${sidecars.length ? sidecars.map((s) => `<code>${esc(s.id)}</code>`).join(", ") : "No background sidecars active."}
+      </div>`;
   }
 
   renderCustomizationsGrid();
@@ -489,12 +557,15 @@ function renderChatTranscript(steps, meta) {
   if (!steps || steps.length === 0) {
     stream.innerHTML = `
       <div class="msg-card msg-agent">
-        <strong style="font-size:1.02rem;">Welcome to AiLabs — 2-in-1 Agentic IDE, SkillForge Studio &amp; AI Guardrails Lab</strong>
-        <p class="muted-xs" style="margin-top:8px;line-height:1.6;">
-          Switch tabs along the top bar: <strong>💬 Chat &amp; Agent</strong>, <strong>🧩 Skills &amp; Rules</strong> (includes 31 built-in Cybersecurity &amp; InfoSec skills),
-          <strong>⚡ SkillForge Studio</strong> (embedded skill builder &amp; orchestrator), <strong>🛡️ AI Guardrails Lab</strong> (local Ollama prompt-security sandbox),
-          <strong>📁 Editor</strong>, <strong>📄 Artifacts</strong>, and <strong>🏛️ Model House</strong>.<br/>
-          Toggle <strong>🌐 Internet Access</strong> below to search the live web for any prompt (including local Ollama models), or mention any installed skill by name.
+        <strong style="font-size:1.02rem;">Welcome to AiLabs — 8 Dedicated Functional Tabs</strong>
+        <p class="muted-xs" style="margin-top:8px;line-height:1.65;">
+          Use the tab bar above to jump cleanly between dedicated workspaces:
+          <strong>💬 LLM Prompting</strong>, <strong>🧩 Skills Showcase</strong> (built-in + your created skills),
+          <strong>⚡ Skill Builder</strong> (SkillForge Studio + quick Markdown creator),
+          <strong>🛡️ AI Guardrails Lab</strong> (local Ollama prompt-security testing),
+          <strong>📚 Docs &amp; Guides</strong>, <strong>📁 Code Editor</strong>,
+          <strong>📄 Artifacts &amp; Logs</strong>, and <strong>🏛️ Model House &amp; MCP</strong>.<br/>
+          Toggle <strong>🌐 Internet Access</strong> below to search the live web for any prompt (including local Ollama models).
         </p>
       </div>`;
     return;
@@ -886,12 +957,71 @@ async function runGuardrailsEvaluation(mode = "compare") {
 }
 
 // ============================================================================
-// 5. KEYBOARD SCROLLING SUPPORT (ARROW UP/DOWN + PAGE UP/DOWN ON ACTIVE PANE)
+// 5. DOCS & GUIDES HUB + MCP CLIENT CONFIG VIEWER
+// ============================================================================
+async function loadDocsLiveSnapshot() {
+  const pre = document.getElementById("docs-live-snapshot");
+  if (!pre) return;
+  try {
+    const resp = await fetch("/api/health");
+    if (!resp.ok) return;
+    const h = await resp.json();
+    const skills = allCustomizationsCache?.skills || [];
+    const createdCnt = skills.filter((s) => s.scope !== "builtin").length;
+    const builtinCnt = skills.filter((s) => s.scope === "builtin").length;
+    const snapshot = {
+      service: h.service,
+      version: h.version,
+      active_provider: h.active_provider,
+      providers: h.providers,
+      ollama_connected: h.ollama_connected,
+      ollama_models: h.ollama_models,
+      native_tools_count: h.native_tools_count,
+      skillforge_embedded: h.skillforge_embedded,
+      guardrails_lab: h.guardrails_lab,
+      skills_summary: {
+        total_active: skills.length,
+        your_created_skills: createdCnt,
+        builtin_skills: builtinCnt
+      },
+      slash_commands: h.slash_commands,
+      active_workspace: activeWorkspace
+    };
+    pre.textContent = JSON.stringify(snapshot, null, 2);
+  } catch (err) {
+    pre.textContent = `Could not fetch live snapshot: ${err}`;
+  }
+}
+
+async function loadMcpConfigSnippet() {
+  const pre = document.getElementById("mh-mcp-config-viewer");
+  if (!pre) return;
+  try {
+    const resp = await fetch("/api/mcp/configs");
+    if (!resp.ok) return;
+    const cfg = await resp.json();
+    pre.textContent = JSON.stringify(cfg.claude_desktop_config || cfg, null, 2);
+  } catch (err) {
+    pre.textContent = `Could not load MCP config: ${err}`;
+  }
+}
+
+function setSkillsFilterPill(filterKey) {
+  activeCustFilterScope = filterKey;
+  document.querySelectorAll("#cust-scope-pills .spill").forEach((p) => {
+    p.classList.toggle("active", p.dataset.cfilter === filterKey);
+  });
+  renderCustomizationsGrid();
+}
+
+// ============================================================================
+// 6. KEYBOARD SCROLLING SUPPORT (ARROW UP/DOWN + PAGE UP/DOWN ON ACTIVE PANE)
 // ============================================================================
 function getActiveScrollTarget() {
   if (activeMainTab === "chat") return document.getElementById("chat-stream");
   if (activeMainTab === "skills") return document.querySelector("#mpane-skills .skills-left");
   if (activeMainTab === "guardrails") return document.getElementById("mpane-guardrails");
+  if (activeMainTab === "docs") return document.getElementById("docs-content-pane");
   if (activeMainTab === "editor") return document.getElementById("ws-file-tree");
   if (activeMainTab === "artifacts") return document.getElementById("artifact-viewer");
   if (activeMainTab === "models") return document.getElementById("mpane-models");
@@ -929,7 +1059,7 @@ function bindGlobalKeyboardScrolling() {
 }
 
 // ============================================================================
-// 6. INITIALIZATION
+// 7. INITIALIZATION
 // ============================================================================
 function initAiLabs() {
   // Primary workspace tabs
@@ -941,7 +1071,7 @@ function initAiLabs() {
   });
   document.getElementById("btn-open-model-house").addEventListener("click", () => switchMainTab("models"));
 
-  // Embedded SkillForge Studio toolbar buttons
+  // Skill Builder (Embedded SkillForge Studio) toolbar buttons
   const sfReload = document.getElementById("btn-sf-reload");
   if (sfReload) {
     sfReload.addEventListener("click", () => {
@@ -953,7 +1083,58 @@ function initAiLabs() {
   if (sfSync) {
     sfSync.addEventListener("click", async () => {
       await loadCustomizations();
+      setSkillsFilterPill("created");
       switchMainTab("skills");
+    });
+  }
+
+  // Docs & Guides Hub controls (TOC smooth jump, live search filter, open README.md)
+  document.querySelectorAll(".doc-toc-link").forEach((lnk) => {
+    lnk.addEventListener("click", (e) => {
+      e.preventDefault();
+      document.querySelectorAll(".doc-toc-link").forEach((el) => el.classList.remove("active"));
+      lnk.classList.add("active");
+      const targetId = (lnk.getAttribute("href") || "").replace("#", "");
+      const sec = document.getElementById(targetId);
+      if (sec) sec.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  });
+
+  const docsSearch = document.getElementById("docs-search-input");
+  if (docsSearch) {
+    docsSearch.addEventListener("input", () => {
+      const q = docsSearch.value.trim().toLowerCase();
+      document.querySelectorAll(".doc-section").forEach((sec) => {
+        const hit = !q || sec.textContent.toLowerCase().includes(q);
+        sec.classList.toggle("doc-hidden", !hit);
+      });
+    });
+  }
+
+  const docsRefresh = document.getElementById("btn-docs-refresh-env");
+  if (docsRefresh) docsRefresh.addEventListener("click", loadDocsLiveSnapshot);
+
+  const openReadmeBtn = document.getElementById("btn-open-readme-editor");
+  if (openReadmeBtn) {
+    openReadmeBtn.addEventListener("click", () => {
+      if (activeWorkspace) {
+        openFileInEditor(`${activeWorkspace.replace(/\/$/, "")}/README.md`, true);
+      }
+    });
+  }
+
+  // MCP config copy button in Model House & MCP tab
+  const copyMcpBtn = document.getElementById("btn-copy-mcp-cfg");
+  if (copyMcpBtn) {
+    copyMcpBtn.addEventListener("click", async () => {
+      const txt = document.getElementById("mh-mcp-config-viewer")?.textContent || "";
+      try {
+        await navigator.clipboard.writeText(txt);
+        copyMcpBtn.textContent = "✓ Copied!";
+        setTimeout(() => { copyMcpBtn.textContent = "📋 Copy JSON"; }, 1800);
+      } catch (_) {
+        copyMcpBtn.textContent = "Select & Copy";
+      }
     });
   }
 
@@ -995,7 +1176,11 @@ function initAiLabs() {
     });
   });
 
-  document.getElementById("btn-refresh-providers").addEventListener("click", loadModelHouse);
+  document.getElementById("btn-refresh-providers").addEventListener("click", () => {
+    loadModelHouse();
+    loadMcpConfigSnippet();
+    loadCustomizations();
+  });
   document.getElementById("btn-save-model-house").addEventListener("click", saveModelHouse);
 
   // Workspace Explorer & Editor
@@ -1025,7 +1210,7 @@ function initAiLabs() {
     if (st) st.textContent = resp.ok ? "✓ Saved" : "Save failed";
   });
 
-  // Skills & Customizations tab controls
+  // Skills Showcase & Quick Skill Builder controls
   document.getElementById("btn-refresh-skills").addEventListener("click", loadCustomizations);
   document.getElementById("btn-toggle-new-cust").addEventListener("click", () => {
     const d = document.getElementById("new-cust-drawer");
@@ -1036,11 +1221,7 @@ function initAiLabs() {
   });
   document.getElementById("cust-filter").addEventListener("input", renderCustomizationsGrid);
   document.querySelectorAll("#cust-scope-pills .spill").forEach((pill) => {
-    pill.addEventListener("click", () => {
-      activeCustFilterScope = pill.dataset.cfilter;
-      document.querySelectorAll("#cust-scope-pills .spill").forEach((p) => p.classList.toggle("active", p === pill));
-      renderCustomizationsGrid();
-    });
+    pill.addEventListener("click", () => setSkillsFilterPill(pill.dataset.cfilter));
   });
 
   document.getElementById("btn-use-skill-in-chat").addEventListener("click", () => {
@@ -1063,13 +1244,26 @@ function initAiLabs() {
     const name = document.getElementById("cust-name").value.trim();
     const description = document.getElementById("cust-desc").value.trim();
     const content = document.getElementById("cust-body").value;
-    await fetch("/api/customizations", {
+    const fb = document.getElementById("quick-cust-feedback");
+    if (!name) {
+      if (fb) { fb.textContent = "Please enter a slug name."; fb.style.color = "#fca5a5"; }
+      return;
+    }
+    const resp = await fetch("/api/customizations", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ workspace: activeWorkspace, scope, item_type, name, description, content })
     });
-    document.getElementById("new-cust-drawer").style.display = "none";
-    await loadCustomizations();
+    if (resp.ok) {
+      document.getElementById("cust-name").value = "";
+      document.getElementById("cust-desc").value = "";
+      document.getElementById("cust-body").value = "";
+      document.getElementById("new-cust-drawer").style.display = "none";
+      if (fb) fb.textContent = "";
+      await loadCustomizations();
+      setSkillsFilterPill(item_type === "skill" ? "created" : item_type);
+      switchMainTab("skills");
+    }
   });
 
   // New chat session
@@ -1109,6 +1303,7 @@ function initAiLabs() {
   loadWorkspaceTree();
   loadConversations();
   loadGuardrailsLab();
+  loadMcpConfigSnippet();
 }
 
 document.addEventListener("DOMContentLoaded", initAiLabs);

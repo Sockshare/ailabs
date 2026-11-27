@@ -428,9 +428,17 @@ class TestNativeToolsAsyncTasksTranscriptsAndHttpServer(unittest.TestCase):
             with urllib.request.urlopen(f"{base}/") as r:
                 ui = r.read().decode("utf-8")
                 self.assertIn("AiLabs", ui)
-                self.assertIn("4-Provider Model House", ui)
-                self.assertIn("SkillForge Studio", ui)
-                self.assertIn("AI Guardrails Lab", ui)
+                for tab_label in (
+                    "LLM Prompting",
+                    "Skills Showcase",
+                    "Skill Builder",
+                    "AI Guardrails Lab",
+                    "Docs &amp; Guides",
+                    "Code Editor",
+                    "Artifacts &amp; Logs",
+                    "Model House &amp; MCP",
+                ):
+                    self.assertIn(tab_label, ui)
 
             # Embedded SkillForge Studio HTML & API routes mounted inside AiLabs
             with urllib.request.urlopen(f"{base}/skillforge-studio") as r:

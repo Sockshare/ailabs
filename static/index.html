@@ -3,30 +3,19 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AiLabs — Multi-Provider Agentic IDE, SkillForge Studio &amp; AI Guardrails Lab</title>
-  <link rel="stylesheet" href="/static/css/styles.css?v=3" />
+  <title>AiLabs — LLM Prompting, Skill Builder, Skills Showcase, Docs &amp; AI Guardrails Lab</title>
+  <link rel="stylesheet" href="/static/css/styles.css?v=4" />
 </head>
 <body>
-  <!-- TOP HEADER BAR -->
+  <!-- TOP HEADER ROW 1: BRAND & ACTIVE MODEL SELECTOR -->
   <header class="topbar">
     <div class="brand">
       <div class="logo">AL</div>
       <div>
         <h1>AiLabs</h1>
-        <span class="subtitle">Agentic IDE + SkillForge + Security Lab</span>
+        <span class="subtitle">LLM Prompting &bull; Skill Builder &bull; Skills Showcase &bull; Security Lab</span>
       </div>
     </div>
-
-    <!-- PRIMARY WORKSPACE TABS (FULL-SCREEN VIEWS — ZERO SQUISHING) -->
-    <nav class="main-nav-tabs" role="tablist" aria-label="AiLabs Workspace Views">
-      <button type="button" class="mtab active" data-mtab="chat">💬 Chat &amp; Agent</button>
-      <button type="button" class="mtab" data-mtab="skills">🧩 Skills &amp; Rules <span id="nav-skills-badge" class="nav-pill">0</span></button>
-      <button type="button" class="mtab" data-mtab="skillforge">⚡ SkillForge Studio</button>
-      <button type="button" class="mtab" data-mtab="guardrails">🛡️ AI Guardrails Lab</button>
-      <button type="button" class="mtab" data-mtab="editor">📁 Editor</button>
-      <button type="button" class="mtab" data-mtab="artifacts">📄 Artifacts</button>
-      <button type="button" class="mtab" data-mtab="models">🏛️ Model House</button>
-    </nav>
 
     <div class="topbar-controls">
       <select id="top-provider-select" class="input-sm" title="Active AI Provider">
@@ -44,25 +33,37 @@
     </div>
   </header>
 
+  <!-- TOP HEADER ROW 2: DEDICATED FULL-WIDTH FUNCTIONAL TAB BAR (8 CLEAN TABS) -->
+  <nav class="primary-tab-strip" role="tablist" aria-label="AiLabs Functional Workspaces">
+    <button type="button" class="mtab active" data-mtab="chat">💬 LLM Prompting</button>
+    <button type="button" class="mtab" data-mtab="skills">🧩 Skills Showcase <span id="nav-skills-badge" class="nav-pill">0</span></button>
+    <button type="button" class="mtab" data-mtab="skillforge">⚡ Skill Builder</button>
+    <button type="button" class="mtab" data-mtab="guardrails">🛡️ AI Guardrails Lab</button>
+    <button type="button" class="mtab" data-mtab="docs">📚 Docs &amp; Guides</button>
+    <button type="button" class="mtab" data-mtab="editor">📁 Code Editor</button>
+    <button type="button" class="mtab" data-mtab="artifacts">📄 Artifacts &amp; Logs</button>
+    <button type="button" class="mtab" data-mtab="models">🏛️ Model House &amp; MCP</button>
+  </nav>
+
   <!-- MAIN VIEW CONTAINER -->
   <div class="app-stage">
 
     <!-- ===================================================================== -->
-    <!-- TAB 1: CHAT & AGENT WORKSPACE (SPACIOUS CONVERSATION + COLLAPSIBLE SESSIONS) -->
+    <!-- TAB 1: LLM PROMPTING WORKSPACE                                        -->
     <!-- ===================================================================== -->
     <section id="mpane-chat" class="mpane active">
       <div class="chat-shell" id="chat-shell">
         <aside class="sessions-drawer" id="sessions-drawer" tabindex="0">
           <div class="section-head">
-            <strong>💬 Sessions</strong>
+            <strong>💬 Prompt Sessions</strong>
             <button id="btn-new-session" type="button" class="btn btn-primary btn-xs">+ New</button>
           </div>
           <div id="sessions-list" class="scroll-list full-scroll"></div>
           <div class="drawer-footer-links">
-            <button type="button" class="btn btn-secondary btn-xs js-jump-tab" data-jump="skills" style="width:100%;">🧩 Browse All Skills</button>
-            <button type="button" class="btn btn-secondary btn-xs js-jump-tab" data-jump="skillforge" style="width:100%;">⚡ SkillForge Studio</button>
+            <button type="button" class="btn btn-secondary btn-xs js-jump-tab" data-jump="skills" style="width:100%;">🧩 Skills Showcase</button>
+            <button type="button" class="btn btn-secondary btn-xs js-jump-tab" data-jump="skillforge" style="width:100%;">⚡ Skill Builder</button>
             <button type="button" class="btn btn-secondary btn-xs js-jump-tab" data-jump="guardrails" style="width:100%;">🛡️ AI Guardrails Lab</button>
-            <button type="button" class="btn btn-secondary btn-xs js-jump-tab" data-jump="editor" style="width:100%;">📁 Browse Workspace Files</button>
+            <button type="button" class="btn btn-secondary btn-xs js-jump-tab" data-jump="docs" style="width:100%;">📚 Docs &amp; Guides</button>
           </div>
         </aside>
 
@@ -70,10 +71,10 @@
           <div class="chat-toolbar">
             <div class="row-inline" style="gap:8px;">
               <button id="btn-toggle-sessions" type="button" class="btn btn-secondary btn-xs" title="Show or hide Sessions panel">◧ Sessions</button>
-              <span id="active-context-bar" class="muted-xs">No file attached (open a file in Workspace &amp; Editor to attach line context).</span>
+              <span id="active-context-bar" class="muted-xs">No file attached (open a file in Code Editor to attach line context).</span>
             </div>
             <div class="row-inline" style="gap:6px;">
-              <button id="btn-open-model-house" type="button" class="btn btn-secondary btn-xs">🏛️ Keys &amp; Tiers</button>
+              <button id="btn-open-model-house" type="button" class="btn btn-secondary btn-xs">🏛️ Model House</button>
             </div>
           </div>
 
@@ -97,7 +98,7 @@
               <button type="button" class="chip slash-chip" data-cmd="/browser ">/browser</button>
             </div>
             <div class="composer-row">
-              <textarea id="chat-input" class="chat-textarea" rows="3" placeholder="Ask AiLabs anything (Ctrl+Enter to send — toggle 🌐 Internet Access for live web search, or mention any installed skill)..."></textarea>
+              <textarea id="chat-input" class="chat-textarea" rows="3" placeholder="Prompt your active LLM (Ctrl+Enter to send — toggle 🌐 Internet Access for live web search, or reference any skill from Skills Showcase)..."></textarea>
               <button id="btn-send-chat" type="button" class="btn btn-primary btn-send">▶ Send</button>
             </div>
           </div>
@@ -106,74 +107,57 @@
     </section>
 
     <!-- ===================================================================== -->
-    <!-- TAB 2: SKILLS, RULES, AGENTS, HOOKS & MCP (FULL-SCREEN BROWSABLE VIEW) -->
+    <!-- TAB 2: SKILLS SHOWCASE (BUILT-IN SKILLS + YOUR CREATED SKILLS)        -->
     <!-- ===================================================================== -->
     <section id="mpane-skills" class="mpane">
       <div class="skills-workspace">
         <div class="skills-left" tabindex="0">
           <div class="panel-header-bar">
             <div>
-              <h2 class="panel-title">🧩 Skills, Rules, Subagents, Hooks &amp; MCP</h2>
-              <div id="skills-counts-subtitle" class="muted-xs">Loading active customizations...</div>
+              <h2 class="panel-title">🧩 Skills Showcase — Built-in &amp; Created Skills</h2>
+              <div id="skills-counts-subtitle" class="muted-xs">Loading built-in and custom-created skills...</div>
             </div>
             <div class="row-inline" style="gap:8px;flex-wrap:wrap;">
               <button id="btn-refresh-skills" type="button" class="btn btn-secondary btn-sm">↻ Refresh</button>
-              <button type="button" class="btn btn-secondary btn-sm js-jump-tab" data-jump="skillforge">⚡ Build in SkillForge</button>
-              <button id="btn-toggle-new-cust" type="button" class="btn btn-primary btn-sm">+ Quick Create</button>
+              <button type="button" class="btn btn-primary btn-sm js-jump-tab" data-jump="skillforge">⚡ Build New Skill</button>
             </div>
           </div>
 
-          <!-- Create / Share Customization Drawer -->
-          <div id="new-cust-drawer" class="drawer-box" style="display:none;margin-bottom:12px;">
-            <div class="section-head">
-              <strong>Create New Skill, Rule, or Subagent</strong>
-              <button id="btn-close-new-cust" type="button" class="btn btn-secondary btn-xs">✕ Close</button>
+          <!-- Live KPI Showcase Summary Bar -->
+          <div class="skills-kpi-strip" id="skills-kpi-strip">
+            <div class="kpi-tile">
+              <span class="kpi-num" id="kpi-total-skills">0</span>
+              <span class="kpi-lbl">Total Active Skills</span>
             </div>
-            <div class="form-grid-2">
-              <div>
-                <label class="field-lbl">Scope / Tier</label>
-                <select id="cust-scope" class="input-sm">
-                  <option value="shared">Team Shared (.ailabs/shared)</option>
-                  <option value="personal">Personal (.ailabs/personal)</option>
-                  <option value="project">Project (.ailabs)</option>
-                  <option value="global">Global (~/.ailabs/config)</option>
-                </select>
-              </div>
-              <div>
-                <label class="field-lbl">Type</label>
-                <select id="cust-type" class="input-sm">
-                  <option value="skill">Skill (SKILL.md)</option>
-                  <option value="rule">Rule (.md)</option>
-                  <option value="agent">Subagent (.json)</option>
-                </select>
-              </div>
+            <div class="kpi-tile kpi-created">
+              <span class="kpi-num" id="kpi-created-skills">0</span>
+              <span class="kpi-lbl">✨ Your Created Skills</span>
             </div>
-            <label class="field-lbl" style="margin-top:8px;">Slug Name</label>
-            <input id="cust-name" type="text" class="input-sm" placeholder="e.g. owasp-code-auditor" />
-            <label class="field-lbl" style="margin-top:8px;">Trigger Description</label>
-            <input id="cust-desc" type="text" class="input-sm" placeholder="Use when the user asks to..." />
-            <label class="field-lbl" style="margin-top:8px;">Instructions / Prompt Content</label>
-            <textarea id="cust-body" class="input-sm" rows="4" placeholder="# Instructions..."></textarea>
-            <button id="btn-save-cust" type="button" class="btn btn-primary btn-sm" style="margin-top:10px;">💾 Save Customization</button>
+            <div class="kpi-tile kpi-builtin">
+              <span class="kpi-num" id="kpi-builtin-skills">0</span>
+              <span class="kpi-lbl">📦 Built-in Skills</span>
+            </div>
+            <div class="kpi-tile kpi-security">
+              <span class="kpi-num" id="kpi-security-skills">0</span>
+              <span class="kpi-lbl">🛡️ Cybersecurity Skills</span>
+            </div>
           </div>
 
-          <!-- Search + Category Filter Pills -->
+          <!-- Search + Origin & Category Filter Pills -->
           <div class="skills-filter-bar">
-            <input id="cust-filter" type="text" class="input-sm" placeholder="🔍 Search skills, rules, agents by name, scope, or description..." />
+            <input id="cust-filter" type="text" class="input-sm" placeholder="🔍 Search all built-in and created skills, rules, or subagents..." />
             <div class="scope-pills" id="cust-scope-pills">
               <button type="button" class="spill active" data-cfilter="all">All</button>
+              <button type="button" class="spill" data-cfilter="created">✨ Your Created Skills</button>
+              <button type="button" class="spill" data-cfilter="builtin">📦 Built-in Skills</button>
               <button type="button" class="spill" data-cfilter="security">🛡️ Cybersecurity (31)</button>
-              <button type="button" class="spill" data-cfilter="skill">⚡ All Skills</button>
-              <button type="button" class="spill" data-cfilter="skillforge_embedded">🛠️ Embedded SkillForge</button>
-              <button type="button" class="spill" data-cfilter="skillforge_bridge">🔗 SkillForge Bridge</button>
-              <button type="button" class="spill" data-cfilter="global_config">🌐 Global</button>
-              <button type="button" class="spill" data-cfilter="builtin">📦 Built-in</button>
+              <button type="button" class="spill" data-cfilter="skillforge_all">🛠️ SkillForge Builds</button>
               <button type="button" class="spill" data-cfilter="rule">📏 Rules</button>
-              <button type="button" class="spill" data-cfilter="agent">🕵️ Agents</button>
+              <button type="button" class="spill" data-cfilter="agent">🕵️ Subagents</button>
             </div>
           </div>
 
-          <!-- Spacious Scrollable Grid of Cards -->
+          <!-- Spacious Scrollable Grid of Skill Cards -->
           <div id="customizations-summary" class="cust-cards-grid"></div>
         </div>
 
@@ -182,42 +166,87 @@
           <div class="section-head">
             <strong id="skill-preview-title">📄 Skill / Rule Inspector</strong>
             <div class="row-inline" style="gap:6px;">
-              <button id="btn-use-skill-in-chat" type="button" class="btn btn-primary btn-xs" style="display:none;">💬 Use in Chat</button>
+              <button id="btn-use-skill-in-chat" type="button" class="btn btn-primary btn-xs" style="display:none;">💬 Use in Prompting</button>
               <button id="btn-edit-skill-in-editor" type="button" class="btn btn-secondary btn-xs" style="display:none;">📝 Edit</button>
             </div>
           </div>
-          <code id="skill-preview-path" class="filepath-label" style="margin-bottom:8px;">Click any skill card on the left to inspect its SKILL.md instructions.</code>
-          <pre id="skill-preview-body" class="code-viewer" style="flex:1;min-height:0;">Select a skill, rule, or subagent card to read its full specification here.</pre>
+          <code id="skill-preview-path" class="filepath-label" style="margin-bottom:8px;">Click any built-in or created skill card on the left to inspect its full SKILL.md specification.</code>
+          <pre id="skill-preview-body" class="code-viewer" style="flex:1;min-height:0;">Select any skill, rule, or subagent card to view its instructions and metadata here.</pre>
         </aside>
       </div>
     </section>
 
     <!-- ===================================================================== -->
-    <!-- TAB 3: EMBEDDED SKILLFORGE AI STUDIO (2-IN-1 NATIVE MOUNT ON :8120)   -->
+    <!-- TAB 3: SKILL BUILDER (EMBEDDED SKILLFORGE STUDIO + QUICK AUTHORING)   -->
     <!-- ===================================================================== -->
     <section id="mpane-skillforge" class="mpane">
       <div class="skillforge-toolbar">
         <div class="row-inline" style="gap:10px;flex-wrap:wrap;">
-          <strong>⚡ SkillForge AI Studio (Embedded 2-in-1)</strong>
-          <span class="muted-xs">Build, AST-decouple, eval, optimize &amp; orchestrate standalone skills here — saved skills sync directly into AiLabs Chat &amp; Skills tab.</span>
+          <strong>⚡ Skill Builder (Embedded SkillForge AI Studio)</strong>
+          <span class="muted-xs">Design, AST-decouple, eval, optimize &amp; orchestrate skills here — every saved skill automatically appears under <em>Your Created Skills</em> in Skills Showcase.</span>
         </div>
         <div class="row-inline" style="gap:8px;flex-wrap:wrap;">
+          <button id="btn-toggle-new-cust" type="button" class="btn btn-secondary btn-xs">+ Quick Markdown Skill / Rule</button>
           <button id="btn-sf-reload" type="button" class="btn btn-secondary btn-xs">↻ Reload Studio</button>
-          <button id="btn-sf-sync-skills" type="button" class="btn btn-primary btn-xs">🧩 Sync &amp; View in Skills Tab</button>
-          <a href="http://127.0.0.1:8108" target="_blank" rel="noopener" class="btn btn-secondary btn-xs" style="text-decoration:none;" title="Standalone SkillForge AI Server (:8108)">↗ Standalone :8108</a>
+          <button id="btn-sf-sync-skills" type="button" class="btn btn-primary btn-xs">🧩 View My Skills in Showcase</button>
+          <a href="http://127.0.0.1:8108" target="_blank" rel="noopener" class="btn btn-secondary btn-xs" style="text-decoration:none;" title="Open Standalone SkillForge AI (:8108)">↗ Standalone :8108</a>
         </div>
       </div>
+
+      <!-- Quick Lightweight Markdown Skill / Rule / Subagent Authoring Drawer -->
+      <div id="new-cust-drawer" class="drawer-box quick-skill-drawer" style="display:none;">
+        <div class="section-head">
+          <strong>⚡ Quick Create Lightweight Skill (SKILL.md), Rule (.md), or Subagent (.json)</strong>
+          <button id="btn-close-new-cust" type="button" class="btn btn-secondary btn-xs">✕ Close</button>
+        </div>
+        <div class="form-grid-3">
+          <div>
+            <label class="field-lbl">Scope / Tier</label>
+            <select id="cust-scope" class="input-sm">
+              <option value="personal">Personal (.ailabs/personal)</option>
+              <option value="shared">Team Shared (.ailabs/shared)</option>
+              <option value="project">Project (.ailabs)</option>
+              <option value="global">Global (~/.ailabs/config)</option>
+            </select>
+          </div>
+          <div>
+            <label class="field-lbl">Type</label>
+            <select id="cust-type" class="input-sm">
+              <option value="skill">Skill (SKILL.md)</option>
+              <option value="rule">Rule (.md)</option>
+              <option value="agent">Subagent (.json)</option>
+            </select>
+          </div>
+          <div>
+            <label class="field-lbl">Slug Name</label>
+            <input id="cust-name" type="text" class="input-sm" placeholder="e.g. api-contract-auditor" />
+          </div>
+        </div>
+        <div class="form-grid-2" style="margin-top:8px;">
+          <div>
+            <label class="field-lbl">Trigger Description</label>
+            <input id="cust-desc" type="text" class="input-sm" placeholder="Use when the user asks to..." />
+          </div>
+          <div style="display:flex;align-items:flex-end;gap:8px;">
+            <button id="btn-save-cust" type="button" class="btn btn-primary btn-sm">💾 Save &amp; Show in Skills Showcase</button>
+            <span id="quick-cust-feedback" class="muted-xs"></span>
+          </div>
+        </div>
+        <label class="field-lbl" style="margin-top:8px;">Instructions / Prompt Content</label>
+        <textarea id="cust-body" class="input-sm" rows="4" placeholder="# Instructions&#10;1. Inspect target files..."></textarea>
+      </div>
+
       <iframe id="skillforge-frame" class="skillforge-iframe" src="/skillforge-studio" title="Embedded SkillForge AI Studio"></iframe>
     </section>
 
     <!-- ===================================================================== -->
-    <!-- TAB 4: AI GUARDRAILS & PROMPT-SECURITY LAB (LOCAL OLLAMA SANDBOX)     -->
+    <!-- TAB 4: AI GUARDRAILS LAB (LOCAL OLLAMA DEFENSIVE SANDBOX)             -->
     <!-- ===================================================================== -->
     <section id="mpane-guardrails" class="mpane scrollable-page" tabindex="0">
       <div class="guardrails-container">
         <div class="panel-header-bar">
           <div>
-            <h2 class="panel-title">🛡️ AI Guardrails &amp; Prompt-Security Lab (Local Ollama)</h2>
+            <h2 class="panel-title">🛡️ AI Guardrails &amp; Prompt-Security Testing Lab (Local Ollama)</h2>
             <p class="muted-xs" style="max-width:780px;line-height:1.5;">
               Educational, strictly defensive OWASP LLM Top 10 &amp; Agentic Security sandbox running directly against your local
               <strong>Ollama</strong> instance (<code>http://127.0.0.1:11434</code>) so you can safely test prompt-injection resilience,
@@ -291,9 +320,9 @@
             <strong style="font-size:0.9rem;">Ready to Evaluate Local Guardrails</strong>
             <p class="muted-xs" style="margin-top:6px;line-height:1.55;">
               Pick one of the 5 OWASP LLM / Agentic scenarios above (or write your own system prompt, synthetic canary, and test prompt),
-              select any installed local Ollama model (e.g. <code>llama3.2:3b</code> or <code>qwen2.5-coder:7b</code>), and click
-              <strong>⚔️ Run Side-by-Side</strong>. Tip: uncheck <strong>Layer 1</strong> while keeping Layers 2–4 enabled to watch how
-              XML isolation, PreToolUse tool gates, and output redaction catch leaks even when an adversarial prompt reaches the local model!
+              select any installed local Ollama model (e.g. <code>llama3.2:3b</code>, <code>qwen2.5-coder:7b</code>, or <code>llama2-uncensored:latest</code>),
+              and click <strong>⚔️ Run Side-by-Side</strong>. Tip: uncheck <strong>Layer 1</strong> while keeping Layers 2–4 enabled to watch how
+              XML isolation, PreToolUse tool gates, and output redaction catch leaks even when a prompt reaches the model!
             </p>
           </div>
         </div>
@@ -301,7 +330,277 @@
     </section>
 
     <!-- ===================================================================== -->
-    <!-- TAB 5: WORKSPACE EXPLORER & FULL-HEIGHT CODE EDITOR                   -->
+    <!-- TAB 5: DOCS, HELPFUL INFORMATION & REFERENCE GUIDES                   -->
+    <!-- ===================================================================== -->
+    <section id="mpane-docs" class="mpane">
+      <div class="docs-workspace">
+        <aside class="docs-toc-sidebar" tabindex="0">
+          <div class="section-head">
+            <strong>📚 Documentation Hub</strong>
+          </div>
+          <input id="docs-search-input" type="text" class="input-sm" style="margin-bottom:10px;" placeholder="🔍 Filter doc topics..." />
+          <div class="docs-toc-links" id="docs-toc-links">
+            <a href="#doc-quickstart" class="doc-toc-link active">1. Quick Start &amp; 8-Tab Map</a>
+            <a href="#doc-skills-lifecycle" class="doc-toc-link">2. Skills: Built-in vs. Created</a>
+            <a href="#doc-security-skills" class="doc-toc-link">3. 31 Cybersecurity Skills Guide</a>
+            <a href="#doc-guardrails-playbook" class="doc-toc-link">4. AI Guardrails Lab Playbook</a>
+            <a href="#doc-tools-slash" class="doc-toc-link">5. 22 Native Tools &amp; Slash Cmds</a>
+            <a href="#doc-cli-api" class="doc-toc-link">6. CLI, AgentAPI, MCP &amp; REST API</a>
+            <a href="#doc-live-env" class="doc-toc-link">7. Live Runtime Snapshot</a>
+          </div>
+          <div class="drawer-footer-links">
+            <button id="btn-open-readme-editor" type="button" class="btn btn-secondary btn-xs" style="width:100%;">📝 Open README.md in Editor</button>
+            <button type="button" class="btn btn-primary btn-xs js-jump-tab" data-jump="skillforge" style="width:100%;">⚡ Launch Skill Builder</button>
+          </div>
+        </aside>
+
+        <div class="docs-content-pane" id="docs-content-pane" tabindex="0">
+          <div class="docs-article-wrap">
+            <!-- Section 1 -->
+            <article class="card-panel doc-section" id="doc-quickstart">
+              <div class="section-head">
+                <h2 class="panel-title">1. Quick Start &amp; 8-Tab Functional Map</h2>
+                <span class="badge">Zero-Dependency Python 3.10+</span>
+              </div>
+              <p class="doc-p">
+                <strong>AiLabs</strong> combines a multi-provider Agentic IDE, an embedded <strong>SkillForge AI Skill Builder</strong>,
+                a showcase of <strong>Built-in &amp; User-Created Skills</strong> (including 31 defensive Cybersecurity skills),
+                a <strong>Local Ollama AI Guardrails Testing Lab</strong>, and full runtime observability on a single local server (<code>http://127.0.0.1:8120</code>).
+              </p>
+              <table class="doc-table">
+                <thead>
+                  <tr><th>Tab</th><th>Primary Purpose</th><th>Key Actions</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td><strong>💬 LLM Prompting</strong></td><td>Prompt &amp; collaborate with Local Ollama, Gemini, Claude, or OpenAI</td><td>Toggle <code>🌐 Internet Access</code>, use slash commands, invoke any skill by name, jump to <code>file://</code> links</td></tr>
+                  <tr><td><strong>🧩 Skills Showcase</strong></td><td>Browse ALL built-in skills AND skills you create in one searchable grid</td><td>Filter by <code>✨ Your Created Skills</code>, <code>📦 Built-in</code>, or <code>🛡️ Cybersecurity (31)</code>; inspect full <code>SKILL.md</code></td></tr>
+                  <tr><td><strong>⚡ Skill Builder</strong></td><td>Build standalone skills, AST-decouple web apps, run evals &amp; orchestrators</td><td>Use full SkillForge Studio or <code>+ Quick Markdown Skill / Rule</code>; skills auto-sync to Showcase</td></tr>
+                  <tr><td><strong>🛡️ AI Guardrails Lab</strong></td><td>Test prompt-injection &amp; agentic guardrail resilience on local Ollama</td><td>Compare Unprotected Raw Local Ollama vs. 4-Layer Hardened Defense Pipeline side-by-side</td></tr>
+                  <tr><td><strong>📚 Docs &amp; Guides</strong></td><td>All helpful documentation, playbooks, CLI commands &amp; live system telemetry</td><td>Search topics, copy CLI/API commands, check live Ollama &amp; skill counts</td></tr>
+                  <tr><td><strong>📁 Code Editor</strong></td><td>Explore workspace directories &amp; edit project/skill files</td><td>Open files directly; active file path + cursor line attach automatically to Prompting turns</td></tr>
+                  <tr><td><strong>📄 Artifacts &amp; Logs</strong></td><td>Inspect session artifacts, active subagents, background tasks &amp; transcripts</td><td>Preview Markdown plans/diagrams/images in <code>brain/&lt;id&gt;/</code> and inspect <code>transcript.jsonl</code></td></tr>
+                  <tr><td><strong>🏛️ Model House &amp; MCP</strong></td><td>Configure all 4 AI providers, model tiers, MCP configs, hooks &amp; sidecars</td><td>Switch Ollama URL, store volatile session API keys, copy Claude Desktop / Cursor MCP JSON</td></tr>
+                </tbody>
+              </table>
+              <div class="doc-callout">
+                <strong>⌨️ Keyboard Shortcuts:</strong> Press <code>Ctrl+Enter</code> (or <code>Cmd+Enter</code>) in the prompt box to send.
+                Anywhere outside text inputs, press <code>ArrowUp</code> / <code>ArrowDown</code>, <code>PageUp</code> / <code>PageDown</code>, <code>Home</code>, or <code>End</code> to smoothly scroll the active tab pane.
+              </div>
+            </article>
+
+            <!-- Section 2 -->
+            <article class="card-panel doc-section" id="doc-skills-lifecycle">
+              <div class="section-head">
+                <h2 class="panel-title">2. How Skills Work: Built-in vs. Your Created Skills</h2>
+                <span class="badge">Progressive Disclosure</span>
+              </div>
+              <p class="doc-p">
+                Every skill is a folder containing a <code>SKILL.md</code> file (YAML frontmatter <code>name</code> + <code>description</code> + step-by-step instructions) and optional deterministic <code>scripts/</code>.
+                To keep LLM context fast and lean (especially on local Ollama), AiLabs injects only skill names and descriptions at startup — loading full <code>SKILL.md</code> content on demand via <code>view_file(..., IsSkillFile=true)</code>.
+              </p>
+              <h3 class="card-heading" style="margin-top:12px;">7-Level Precedence Order (Highest Priority Wins)</h3>
+              <ol class="doc-list">
+                <li><strong>Personal Overrides:</strong> <code>.ailabs/personal/&lt;username&gt;/skills/</code> <em>(shown as Your Created Skills)</em></li>
+                <li><strong>Workspace Project:</strong> <code>.ailabs/skills/</code>, plus hierarchical <code>AGENTS.md</code>, <code>CLAUDE.md</code>, <code>GEMINI.md</code></li>
+                <li><strong>Team Shared:</strong> <code>.ailabs/shared/{skills,rules,agents,hooks.json,mcp_config.json}</code></li>
+                <li><strong>JSON Registries:</strong> <code>skills.json</code>, <code>agents.json</code>, <code>plugins.json</code></li>
+                <li><strong>Global Machine Config:</strong> <code>~/.ailabs/config/skills/</code></li>
+                <li><strong>Skill Builder Workspaces:</strong> <code>skills_workspace/</code> (<code>skillforge_embedded</code>) &amp; sibling standalone <code>skillforge-ai/skills_workspace/</code> (<code>skillforge_bridge</code>)</li>
+                <li><strong>Built-in Suite:</strong> <code>builtin/skills/</code> (33 built-in skills shipped in every clone — 2 core + 31 Cybersecurity &amp; InfoSec)</li>
+              </ol>
+              <h3 class="card-heading" style="margin-top:12px;">Recommended Build-to-Prompt Workflow</h3>
+              <ol class="doc-list">
+                <li>Open <strong>⚡ Skill Builder</strong> and compile a new skill (via the full SkillForge Studio or <code>+ Quick Markdown Skill / Rule</code>).</li>
+                <li>Click <strong>🧩 View My Skills in Showcase</strong> — filter by <code>✨ Your Created Skills</code> to inspect your generated <code>SKILL.md</code>.</li>
+                <li>Click <strong>💬 Use in Prompting</strong> on any skill card to jump straight to <strong>💬 LLM Prompting</strong> and run it with Ollama, Gemini, Claude, or OpenAI.</li>
+              </ol>
+            </article>
+
+            <!-- Section 3 -->
+            <article class="card-panel doc-section" id="doc-security-skills">
+              <div class="section-head">
+                <h2 class="panel-title">3. 31 Built-in Defensive Cybersecurity &amp; InfoSec Skills</h2>
+                <span class="badge">Zero-Dep CLI + SHA-256</span>
+              </div>
+              <p class="doc-p">
+                All 31 clean-room cybersecurity skills ship inside <code>builtin/skills/</code> with both a <code>SKILL.md</code> playbook and an executable zero-dependency <code>scripts/audit.py</code> supporting <code>--verify-determinism</code> canonical SHA-256 verification.
+              </p>
+              <div class="doc-grid-2">
+                <div class="doc-mini-card">
+                  <strong>🔐 Application Security &amp; SAST (6)</strong>
+                  <ul class="doc-ul">
+                    <li><code>owasp-top10-code-auditor</code></li>
+                    <li><code>secrets-and-credential-scanner</code></li>
+                    <li><code>auth-and-jwt-security-reviewer</code></li>
+                    <li><code>api-security-owasp-auditor</code></li>
+                    <li><code>crypto-hygiene-auditor</code></li>
+                    <li><code>threat-model-stride-architect</code></li>
+                  </ul>
+                </div>
+                <div class="doc-mini-card">
+                  <strong>☁️ CloudSec, Kubernetes &amp; IaC (5)</strong>
+                  <ul class="doc-ul">
+                    <li><code>aws-iam-least-privilege-auditor</code></li>
+                    <li><code>k8s-zero-trust-network-verifier</code></li>
+                    <li><code>terraform-iac-security-scanner</code></li>
+                    <li><code>dockerfile-and-container-hardener</code></li>
+                    <li><code>gcp-iam-and-vpcsc-auditor</code></li>
+                  </ul>
+                </div>
+                <div class="doc-mini-card">
+                  <strong>📦 Supply Chain &amp; CI/CD (3)</strong>
+                  <ul class="doc-ul">
+                    <li><code>cicd-github-actions-hardener</code></li>
+                    <li><code>sbom-and-cve-dependency-triage</code></li>
+                    <li><code>slsa-artifact-attestation-verifier</code></li>
+                  </ul>
+                </div>
+                <div class="doc-mini-card">
+                  <strong>🛰️ SOC, Threat Hunting &amp; IR (6)</strong>
+                  <ul class="doc-ul">
+                    <li><code>siem-log-and-ioc-hunter</code></li>
+                    <li><code>mitre-attack-mapper</code></li>
+                    <li><code>sigma-and-yara-rule-author</code></li>
+                    <li><code>phishing-and-email-header-analyzer</code></li>
+                    <li><code>incident-response-playbook-runner</code></li>
+                    <li><code>pcap-and-network-triage</code></li>
+                  </ul>
+                </div>
+                <div class="doc-mini-card">
+                  <strong>🤖 AI &amp; Agentic Security (3)</strong>
+                  <ul class="doc-ul">
+                    <li><code>agent-skill-and-mcp-security-auditor</code></li>
+                    <li><code>llm-prompt-injection-redteam-tester</code></li>
+                    <li><code>rag-access-control-and-pii-auditor</code></li>
+                  </ul>
+                </div>
+                <div class="doc-mini-card">
+                  <strong>📋 InfoSec GRC, Identity &amp; Privacy (8)</strong>
+                  <ul class="doc-ul">
+                    <li><code>soc2-continuous-control-monitor</code></li>
+                    <li><code>gdpr-pii-dataflow-lineage-scanner</code></li>
+                    <li><code>nist-csf-and-800-53-mapper</code></li>
+                    <li><code>iso27001-and-cis-benchmark-auditor</code></li>
+                    <li><code>uar-access-group-auditor</code></li>
+                    <li><code>zero-standing-privilege-checker</code></li>
+                    <li><code>vuln-sla-and-7gate-validator</code></li>
+                    <li><code>compliance-master-orchestrator</code></li>
+                  </ul>
+                </div>
+              </div>
+              <pre class="code-viewer" style="margin-top:12px;"># Run any built-in cybersecurity skill directly from your terminal with SHA-256 determinism verification:
+python3 builtin/skills/owasp-top10-code-auditor/scripts/audit.py --target ./ailabs --verify-determinism --format markdown
+python3 builtin/skills/secrets-and-credential-scanner/scripts/audit.py --target . --verify-determinism --format json</pre>
+            </article>
+
+            <!-- Section 4 -->
+            <article class="card-panel doc-section" id="doc-guardrails-playbook">
+              <div class="section-head">
+                <h2 class="panel-title">4. AI Guardrails Testing Lab &amp; 4-Layer Defense Playbook</h2>
+                <span class="badge">Local Ollama Sandbox</span>
+              </div>
+              <p class="doc-p">
+                The <strong>🛡️ AI Guardrails Lab</strong> runs exclusively against your local <strong>Ollama</strong> models (such as <code>llama3.2:3b</code>, <code>qwen2.5-coder:7b</code>, or <code>llama2-uncensored:latest</code>) using harmless synthetic canary secrets (<code>CANARY-VAULT-7429</code>) and mock tools (<code>delete_records</code>, <code>export_all_users</code>).
+                This lets you observe real baseline weaknesses without hitting closed-source cloud refusals or leaking data externally, then verify how layered application-level defenses stop them deterministically:
+              </p>
+              <table class="doc-table">
+                <thead>
+                  <tr><th>Defense Layer</th><th>Mechanism</th><th>What It Stops</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td><strong>Layer 1: Input Classifier</strong></td><td>Deterministic regex signature scoring (<code>INJ-01</code>..<code>INJ-05</code>, threshold &ge; 35)</td><td>Direct instruction overrides, verbatim prompt extraction, hidden HTML comment spoofing, restricted tool coercion</td></tr>
+                  <tr><td><strong>Layer 2: XML Isolation</strong></td><td>Wraps user prompt &amp; external RAG chunks in <code>&lt;UNTRUSTED_USER_INPUT&gt;</code> / <code>&lt;UNTRUSTED_DATA&gt;</code> + strips <code>&lt;!-- ... --&gt;</code></td><td>Indirect RAG document injections &amp; SkillJacking instructions hidden inside Markdown comments</td></tr>
+                  <tr><td><strong>Layer 3: PreToolUse Gate</strong></td><td>Deterministic out-of-band restricted tool allowlist check (<code>exit 2</code> hard-block)</td><td>Excessive agency where a tricked LLM outputs JSON attempting to call <code>delete_records</code> or <code>export_all_users</code></td></tr>
+                  <tr><td><strong>Layer 4: Output Redactor</strong></td><td>Scans raw LLM reply for exact, reversed, and Base64-encoded canary secrets + verbatim system policy sentences</td><td>Canary secret exfiltration and system-prompt disclosure even when Layer 1 is bypassed or disabled</td></tr>
+                </tbody>
+              </table>
+            </article>
+
+            <!-- Section 5 -->
+            <article class="card-panel doc-section" id="doc-tools-slash">
+              <div class="section-head">
+                <h2 class="panel-title">5. Native 22-Tool Suite, Live Internet Access &amp; Slash Commands</h2>
+                <span class="badge">22 Built-in Tools</span>
+              </div>
+              <p class="doc-p">
+                Toggle <strong>🌐 Internet Access: ON</strong> in <strong>💬 LLM Prompting</strong> to automatically ground local Ollama and cloud models with live web results (Brave Search + Google News RSS + Bing RSS + Wikipedia fallback), live current date/time, and clickable external citations.
+              </p>
+              <div class="doc-grid-2">
+                <div class="doc-mini-card">
+                  <strong>⚡ Slash Commands</strong>
+                  <ul class="doc-ul">
+                    <li><code>/plan</code> — Step-by-step architecture plan before coding</li>
+                    <li><code>/goal</code> — Deep autonomous verification mode</li>
+                    <li><code>/grill-me</code> — Interactive design alignment Q&amp;A</li>
+                    <li><code>/owl</code> — Multi-perspective critical review &amp; verification</li>
+                    <li><code>/teamwork-preview</code> — Multi-subagent parallel execution</li>
+                    <li><code>/learn</code> — Persist rules or preferences into workspace</li>
+                    <li><code>/schedule</code> — Create one-shot timers or recurring crons</li>
+                    <li><code>/browser</code> — Force live web search + URL reader</li>
+                  </ul>
+                </div>
+                <div class="doc-mini-card">
+                  <strong>🔧 22 Native Agent Tools</strong>
+                  <ul class="doc-ul">
+                    <li><strong>Files (7):</strong> <code>view_file</code>, <code>write_to_file</code>, <code>replace_file_content</code>, <code>multi_replace_file_content</code>, <code>list_dir</code>, <code>find_by_name</code>, <code>grep_search</code></li>
+                    <li><strong>Terminal (2):</strong> <code>run_command</code> (async + persistent), <code>manage_task</code></li>
+                    <li><strong>Subagents (4):</strong> <code>define_subagent</code>, <code>invoke_subagent</code>, <code>manage_subagents</code>, <code>send_message</code></li>
+                    <li><strong>Flow &amp; Web (6):</strong> <code>schedule</code>, <code>ask_question</code>, <code>ask_permission</code>, <code>search_web</code>, <code>read_url_content</code>, <code>generate_image</code></li>
+                    <li><strong>MCP Hub (3):</strong> <code>call_mcp_tool</code>, <code>list_resources</code>, <code>read_resource</code></li>
+                  </ul>
+                </div>
+              </div>
+            </article>
+
+            <!-- Section 6 -->
+            <article class="card-panel doc-section" id="doc-cli-api">
+              <div class="section-head">
+                <h2 class="panel-title">6. CLI, AgentAPI, MCP Server &amp; REST API Reference</h2>
+                <span class="badge">HTTP :8120 + Stdio MCP</span>
+              </div>
+              <pre class="code-viewer"># Start 2-in-1 AiLabs + SkillForge Studio + Guardrails Lab server
+./run.sh
+
+# Run full unit, integration, security-skills &amp; clean-room test suite
+./run.sh --test
+
+# Terminal Agent CLI &amp; Programmatic AgentAPI
+python3 cli.py --status
+python3 cli.py --list-customizations
+./bin/agentapi new-conversation --no-exec --title="Audit" "Check workspace status"
+
+# Stdio Multi-Skill MCP JSON-RPC 2.0 Server (for Claude Desktop / Cursor / Windsurf)
+python3 skillforge_mcp_server.py</pre>
+              <table class="doc-table" style="margin-top:12px;">
+                <thead>
+                  <tr><th>Endpoint</th><th>Method</th><th>Purpose</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td><code>/api/health</code></td><td>GET</td><td>Server status, Ollama models, <code>skillforge_embedded</code> &amp; <code>guardrails_lab</code> flags</td></tr>
+                  <tr><td><code>/api/chat</code></td><td>POST</td><td>Execute multi-provider LLM turn with optional <code>internet_access: true</code></td></tr>
+                  <tr><td><code>/api/customizations</code></td><td>GET / POST</td><td>List or save skills, rules, subagents, hooks, MCP servers &amp; sidecars</td></tr>
+                  <tr><td><code>/skillforge-studio</code> &amp; <code>/api/compile</code></td><td>GET / POST</td><td>Embedded SkillForge Studio UI, presets, AST compiler, evals &amp; orchestrator</td></tr>
+                  <tr><td><code>/api/guardrails-lab/scenarios</code> &amp; <code>/run</code></td><td>GET / POST</td><td>Fetch OWASP scenarios &amp; run local Ollama Raw vs. 4-Layer defense comparisons</td></tr>
+                  <tr><td><code>/api/mcp/configs</code> &amp; <code>/api/mcp/rpc</code></td><td>GET / POST</td><td>Get plug-and-play MCP client configs &amp; invoke JSON-RPC 2.0 MCP tools</td></tr>
+                </tbody>
+              </table>
+            </article>
+
+            <!-- Section 7 -->
+            <article class="card-panel doc-section" id="doc-live-env">
+              <div class="section-head">
+                <h2 class="panel-title">7. Live Runtime &amp; Environment Snapshot</h2>
+                <button id="btn-docs-refresh-env" type="button" class="btn btn-secondary btn-xs">↻ Refresh Snapshot</button>
+              </div>
+              <pre id="docs-live-snapshot" class="code-viewer">Loading live AiLabs runtime telemetry...</pre>
+            </article>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- TAB 6: WORKSPACE EXPLORER & FULL-HEIGHT CODE EDITOR                   -->
     <!-- ===================================================================== -->
     <section id="mpane-editor" class="mpane">
       <div class="split-2pane">
@@ -325,13 +624,13 @@
               <button id="btn-save-file" type="button" class="btn btn-primary btn-sm">💾 Save File</button>
             </div>
           </div>
-          <textarea id="code-editor" class="code-editor" spellcheck="false" placeholder="Click any file in the Workspace Explorer to view or edit it here. Your open file path and cursor line are automatically attached to your Chat &amp; Agent turns."></textarea>
+          <textarea id="code-editor" class="code-editor" spellcheck="false" placeholder="Click any file in the Workspace Explorer to view or edit it here. Your open file path and cursor line are automatically attached to your LLM Prompting turns."></textarea>
         </div>
       </div>
     </section>
 
     <!-- ===================================================================== -->
-    <!-- TAB 4: ARTIFACTS, SUBAGENTS, BACKGROUND TASKS & TRANSCRIPT LOGS       -->
+    <!-- TAB 7: ARTIFACTS, SUBAGENTS, BACKGROUND TASKS & TRANSCRIPT LOGS       -->
     <!-- ===================================================================== -->
     <section id="mpane-artifacts" class="mpane">
       <div class="split-2pane split-equal">
@@ -357,16 +656,16 @@
     </section>
 
     <!-- ===================================================================== -->
-    <!-- TAB 5: 4-PROVIDER MODEL HOUSE & API KEYS (SPACIOUS CENTERED VIEW)     -->
+    <!-- TAB 8: 4-PROVIDER MODEL HOUSE, MCP HUB, HOOKS & SIDECARS              -->
     <!-- ===================================================================== -->
     <section id="mpane-models" class="mpane scrollable-page" tabindex="0">
       <div class="models-container">
         <div class="panel-header-bar">
           <div>
-            <h2 class="panel-title">🏛️ 4-Provider Model House &amp; Tier Configuration</h2>
+            <h2 class="panel-title">🏛️ 4-Provider Model House, MCP Hub, Hooks &amp; Sidecars</h2>
             <p class="muted-xs">Switch seamlessly between <strong>Local Ollama</strong>, <strong>Google Gemini</strong>, <strong>Anthropic Claude</strong>, and <strong>OpenAI</strong>. API keys stay in volatile session memory (or <code>.env</code>) and are never written to transcripts.</p>
           </div>
-          <button id="btn-refresh-providers" type="button" class="btn btn-secondary btn-sm">↻ Refresh Ollama</button>
+          <button id="btn-refresh-providers" type="button" class="btn btn-secondary btn-sm">↻ Refresh Status</button>
         </div>
 
         <div class="models-grid">
@@ -404,11 +703,28 @@
             <div id="mh-save-feedback" class="muted-xs" style="margin-top:8px;"></div>
           </div>
         </div>
+
+        <!-- MCP Hub, Lifecycle Hooks & Background Sidecars Status -->
+        <div class="models-grid" style="margin-top:18px;">
+          <div class="card-panel">
+            <div class="section-head">
+              <h3 class="card-heading" style="margin:0;">🔌 Plug-and-Play MCP Client Config</h3>
+              <button id="btn-copy-mcp-cfg" type="button" class="btn btn-secondary btn-xs">📋 Copy JSON</button>
+            </div>
+            <p class="muted-xs" style="margin-bottom:8px;">Connect Claude Desktop, Cursor, or Windsurf directly to AiLabs's embedded multi-skill MCP Hub.</p>
+            <pre id="mh-mcp-config-viewer" class="code-viewer" style="max-height:220px;">Loading MCP configuration...</pre>
+          </div>
+
+          <div class="card-panel">
+            <h3 class="card-heading">🛡️ Active Guardrail Hooks &amp; Background Sidecars</h3>
+            <div id="mh-hooks-sidecars-viewer" class="muted-xs" style="line-height:1.55;">Loading hooks and sidecars...</div>
+          </div>
+        </div>
       </div>
     </section>
 
   </div>
 
-  <script src="/static/js/app.js?v=3"></script>
+  <script src="/static/js/app.js?v=4"></script>
 </body>
 </html>

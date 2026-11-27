@@ -6,14 +6,15 @@
 
 **AiLabs** is a clean-room, zero-dependency, full-stack **2-in-1 Agentic Coding IDE + Embedded SkillForge AI Studio + Defensive AI Security Workbench** (`http://127.0.0.1:8120`) and CLI runtime (`cli.py` + `./bin/agentapi`) designed for developers, AppSec/Blue Team engineers, and multi-team organizations.
 
-Clone **one repo**, start **one zero-dependency Python server** (`./run.sh`), and get **7 full-screen tabs**:
-1. **💬 Chat & Agent** — Multi-provider agent loop with 22 native tools, collapsible sessions drawer, clickable `file://` jumps, and one-click `🌐 Internet Access` toggle for local Ollama & cloud models.
-2. **🧩 Skills & Rules** — Full-screen searchable catalog + live `SKILL.md` inspector + one-click `🛡️ Cybersecurity (31)` filter pill.
-3. **⚡ SkillForge Studio (2-in-1 Embedded)** — The complete SkillForge AI 1:1 `skill-creator` Workbench, AST Headless CLI Decoupler, Paired Eval Runner, 60/40 Trigger Optimizer, Multi-Skill Orchestrator, and MCP Hub mounted natively on `:8120`. Every skill saved in SkillForge Studio automatically syncs into AiLabs Chat & Skills!
-4. **🛡️ AI Guardrails Lab (Local Ollama)** — Strictly defensive OWASP LLM Top 10 & Agentic Security sandbox running against your local Ollama instance (`http://127.0.0.1:11434`), comparing an **Unprotected Raw Local Ollama Baseline** side-by-side against a **4-Layer Hardened Defense Pipeline**.
-5. **📁 Editor** — Workspace file tree + full-height code editor with cursor line-context tracking.
-6. **📄 Artifacts** — Conversation artifacts viewer (`brain/<id>/`), active subagents/tasks monitor, and live `transcript.jsonl`.
-7. **🏛️ Model House** — Live configuration for Local Ollama, Google Gemini, Anthropic Claude, and OpenAI with `pro` / `flash` / `flash_lite` tier mapping.
+Clone **one repo**, start **one zero-dependency Python server** (`./run.sh`), and get **8 dedicated full-screen tabs** in a clean 2-row header:
+1. **💬 LLM Prompting** — Dedicated multi-provider LLM prompting workspace with 22 native tools, collapsible sessions drawer, clickable `file://` jumps, and one-click `🌐 Internet Access` toggle for local Ollama & cloud models.
+2. **🧩 Skills Showcase** — Full-screen searchable showcase of **all Built-in Skills (33, including 31 Cybersecurity)** AND **Your Created Skills**, with live KPI counters, origin badges, `✨ Your Created Skills` / `🛡️ Cybersecurity (31)` filters, and live `SKILL.md` inspector.
+3. **⚡ Skill Builder** — Dedicated tab for building skills: embeds the complete SkillForge AI 1:1 `skill-creator` Workbench, AST Headless CLI Decoupler, Paired Eval Runner, 60/40 Trigger Optimizer, Multi-Skill Orchestrator, AND a quick Markdown skill/rule authoring drawer that auto-syncs into Skills Showcase.
+4. **🛡️ AI Guardrails Lab** — Strictly defensive OWASP LLM Top 10 & Agentic Security sandbox running against your local Ollama instance (`http://127.0.0.1:11434`), comparing **Unprotected Raw Local Ollama** side-by-side against a **4-Layer Hardened Defense Pipeline**.
+5. **📚 Docs & Guides** — Dedicated searchable documentation hub with sticky TOC, tab map, 7-level precedence guide, 31 Cybersecurity skills CLI reference, Guardrails playbook, 22-tool & slash-command reference, REST API table, and live runtime snapshot.
+6. **📁 Code Editor** — Workspace file tree + full-height code editor with cursor line-context tracking attached to LLM Prompting turns.
+7. **📄 Artifacts & Logs** — Conversation artifacts viewer (`brain/<id>/`), active subagents/tasks monitor, and live `transcript.jsonl`.
+8. **🏛️ Model House & MCP** — Live configuration for Local Ollama, Google Gemini, Anthropic Claude, and OpenAI tiers, plus copyable MCP JSON configs, active `PreToolUse` guardrail hooks, and background sidecars.
 
 ---
 
