@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Skill Builder — AiLabs</title>
+  <link rel="stylesheet" href="/static/css/app.css" />
+</head>
+<body>
+  <div id="app-nav-root"></div>
+
+  <main class="page-shell">
+    <div class="page-header">
+      <div>
+        <h1 class="page-title">Skill Builder</h1>
+        <p class="page-subtitle">Author lightweight skills, compile full applications with embedded SkillForge, or run multi-skill orchestrators.</p>
+      </div>
+      <div class="row row-wrap">
+        <a href="/skills?filter=created" class="btn btn-secondary btn-sm">View My Skills →</a>
+        <a href="/skillforge-studio" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">Classic Studio ↗</a>
+        <a href="http://127.0.0.1:8108" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">Standalone :8108 ↗</a>
+      </div>
+    </div>
+
+    <div style="margin-bottom:24px;">
+      <div class="segmented" id="builder-mode-tabs">
+        <button type="button" class="seg-btn active" data-mode="quick">Create Skill (Markdown)</button>
+        <button type="button" class="seg-btn" data-mode="compiler">App &amp; Preset Compiler</button>
+        <button type="button" class="seg-btn" data-mode="orchestrator">Orchestrator &amp; Optimizer</button>
+      </div>
+    </div>
+
+    <!-- MODE 1: QUICK MARKDOWN SKILL / RULE / SUBAGENT CREATOR -->
+    <section id="panel-quick" class="builder-panel active">
+      <div class="card" style="max-width:780px;">
+        <h2 class="card-title">Create a New Skill, Rule, or Subagent</h2>
+        <p class="muted" style="margin-bottom:18px;">Saved skills appear immediately under <strong>My Created</strong> in the Skills Showcase and become callable in Prompting.</p>
+
+        <div class="grid-2" style="margin-bottom:16px;">
+          <div class="field" style="margin-bottom:0;">
+            <label class="field-label" for="q-name">Slug Name</label>
+            <input id="q-name" type="text" class="input" placeholder="e.g. api-contract-auditor" />
+          </div>
+          <div class="field" style="margin-bottom:0;">
+            <label class="field-label" for="q-type">Customization Type</label>
+            <select id="q-type" class="select">
+              <option value="skill">Skill (SKILL.md)</option>
+              <option value="rule">Rule (.md)</option>
+              <option value="agent">Subagent (.json)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid-2" style="margin-bottom:16px;">
+          <div class="field" style="margin-bottom:0;">
+            <label class="field-label" for="q-scope">Storage Scope</label>
+            <select id="q-scope" class="select">
+              <option value="personal">Personal (.ailabs/personal)</option>
+              <option value="shared">Team Shared (.ailabs/shared)</option>
+              <option value="project">Workspace Project (.ailabs)</option>
+              <option value="global">Global Machine (~/.ailabs/config)</option>
+            </select>
+          </div>
+          <div class="field" style="margin-bottom:0;">
+            <label class="field-label" for="q-desc">Trigger Description</label>
+            <input id="q-desc" type="text" class="input" placeholder="Use when the user asks to..." />
+          </div>
+        </div>
+
+        <div class="field">
+          <label class="field-label" for="q-body">Instructions / Prompt Body</label>
+          <textarea id="q-body" class="textarea" rows="8" placeholder="# Goal&#10;1. Inspect target files...&#10;2. Report findings with exact file paths and remediation steps."></textarea>
+        </div>
+
+        <div class="row row-wrap">
+          <button id="btn-save-quick" type="button" class="btn btn-primary">Save Skill</button>
+          <span id="quick-status" class="muted"></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- MODE 2: EMBEDDED SKILLFORGE COMPILER (PRESETS + LOCAL APP SCANNER) -->
+    <section id="panel-compiler" class="builder-panel">
+      <div class="grid-2" style="align-items:start;">
+        <div class="card">
+          <h2 class="card-title">Compile Standalone Skill Package</h2>
+          <p class="muted" style="margin-bottom:16px;">Synthesize <code>SKILL.md</code>, deterministic <code>scripts/engine.py</code>, <code>mcp_server.py</code>, <code>schema.json</code>, and tests using the embedded SkillForge compiler.</p>
+
+          <div class="field">
+            <label class="field-label" for="sf-preset">Starter Enterprise Preset</label>
+            <select id="sf-preset" class="select"></select>
+          </div>
+
+          <div class="field">
+            <label class="field-label" for="sf-app-path">Or Scan Local Application Folder (Optional)</label>
+            <div class="row">
+              <input id="sf-app-path" type="text" class="input" placeholder="/path/to/your/app" />
+              <button id="btn-sf-scan" type="button" class="btn btn-secondary btn-sm">Scan</button>
+            </div>
+            <div class="row" style="margin-top:8px;">
+              <button id="btn-sf-sample" type="button" class="btn btn-ghost btn-xs">Load TaskPulse Sample App</button>
+              <button id="btn-sf-billing" type="button" class="btn btn-ghost btn-xs">Load BillingOps Sample App</button>
+            </div>
+          </div>
+
+          <div class="field">
+            <label class="field-label" for="sf-blueprint">Blueprint / Custom Specification (Optional override)</label>
+            <textarea id="sf-blueprint" class="textarea" rows="5" placeholder="Leave blank to compile the selected preset, or paste app routes / requirements here..."></textarea>
+          </div>
+
+          <div class="row row-wrap">
+            <button id="btn-sf-compile" type="button" class="btn btn-primary">Compile &amp; Install to AiLabs</button>
+            <button id="btn-sf-verify" type="button" class="btn btn-secondary btn-sm">Verify 3x SHA-256</button>
+            <button id="btn-sf-zip" type="button" class="btn btn-ghost btn-sm">Download .zip</button>
+          </div>
+          <div id="sf-compile-status" class="muted" style="margin-top:12px;"></div>
+        </div>
+
+        <div class="card">
+          <div class="row-between" style="margin-bottom:12px;">
+            <h2 class="card-title" style="margin:0;">Generated Artifacts</h2>
+            <span id="sf-gates-badge" class="tag tag-slate">Not compiled yet</span>
+          </div>
+          <div id="sf-file-tabs" class="file-tab-bar"></div>
+          <pre id="sf-artifact-preview" class="code-block" style="min-height:340px;max-height:520px;">Select a preset or scan a local application on the left, then click "Compile &amp; Install to AiLabs".</pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- MODE 3: MULTI-SKILL ORCHESTRATOR & TRIGGER OPTIMIZER -->
+    <section id="panel-orchestrator" class="builder-panel">
+      <div class="grid-2" style="align-items:start;">
+        <div class="card">
+          <h2 class="card-title">Multi-Skill Sequential Orchestrator</h2>
+          <p class="muted" style="margin-bottom:16px;">Provision or execute multi-stage assessment pipelines compiled by SkillForge.</p>
+
+          <div class="field">
+            <label class="field-label" for="orch-select">Available Pipelines</label>
+            <select id="orch-select" class="select"></select>
+          </div>
+
+          <div class="field">
+            <label class="field-label" for="orch-target">Target Application Name</label>
+            <input id="orch-target" type="text" class="input" value="PaymentsCore" />
+          </div>
+
+          <div class="row row-wrap">
+            <button id="btn-orch-run" type="button" class="btn btn-primary btn-sm">Run Pipeline</button>
+            <button id="btn-orch-provision" type="button" class="btn btn-secondary btn-sm">Provision Reference Suite</button>
+          </div>
+          <pre id="orch-output" class="code-block" style="margin-top:14px;max-height:320px;">Select a pipeline and click Run Pipeline.</pre>
+        </div>
+
+        <div class="card">
+          <h2 class="card-title">Trigger Description Optimizer (60/40 Split)</h2>
+          <p class="muted" style="margin-bottom:16px;">Evaluate and refine a skill's YAML trigger description against positive/negative activation splits.</p>
+
+          <div class="field">
+            <label class="field-label" for="opt-desc">Draft Skill Description</label>
+            <textarea id="opt-desc" class="textarea" rows="4" placeholder="Use when auditing cloud IAM roles, Kubernetes network policies, or container configurations for least-privilege compliance."></textarea>
+          </div>
+
+          <button id="btn-opt-run" type="button" class="btn btn-primary btn-sm">Optimize Trigger Description</button>
+          <pre id="opt-output" class="code-block" style="margin-top:14px;max-height:320px;">Enter a draft trigger description to benchmark activation precision and recall.</pre>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/js/common.js"></script>
+  <script src="/static/js/builder.js"></script>
+</body>
+</html>

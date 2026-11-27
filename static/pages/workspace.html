@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Workspace — AiLabs</title>
+  <link rel="stylesheet" href="/static/css/app.css" />
+</head>
+<body class="viewport-locked">
+  <div id="app-nav-root"></div>
+
+  <div class="prompt-subbar" style="padding:0 24px;height:48px;">
+    <div class="segmented" id="ws-mode-tabs">
+      <button type="button" class="seg-btn active" data-mode="editor">Code Editor</button>
+      <button type="button" class="seg-btn" data-mode="artifacts">Artifacts &amp; Transcripts</button>
+    </div>
+    <span id="ws-status-text" class="muted-sm"></span>
+  </div>
+
+  <!-- VIEW 1: CODE EDITOR -->
+  <div id="ws-view-editor" class="editor-shell">
+    <aside class="tree-pane">
+      <div class="row-between">
+        <strong style="font-size:0.86rem;">Files</strong>
+        <button id="btn-ws-up" type="button" class="btn btn-ghost btn-xs">↑ Up</button>
+      </div>
+      <div class="row" style="gap:6px;">
+        <input id="ws-path-input" type="text" class="input" style="padding:6px 9px;font-size:0.8rem;" placeholder="/path/to/workspace" />
+        <button id="btn-ws-go" type="button" class="btn btn-secondary btn-xs">Go</button>
+      </div>
+      <div id="ws-tree" class="tree-list"></div>
+    </aside>
+
+    <main class="editor-pane">
+      <div class="row-between">
+        <code id="editor-filepath" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">Select a file from the left tree to view or edit</code>
+        <div class="row">
+          <span id="editor-save-msg" class="muted-sm"></span>
+          <button id="btn-save-file" type="button" class="btn btn-primary btn-sm">Save File</button>
+        </div>
+      </div>
+      <textarea id="code-editor" class="code-textarea" spellcheck="false" placeholder="Select any file on the left..."></textarea>
+    </main>
+  </div>
+
+  <!-- VIEW 2: ARTIFACTS & TRANSCRIPTS -->
+  <div id="ws-view-artifacts" style="display:none;flex:1;min-height:0;overflow-y:auto;">
+    <div class="page-shell">
+      <div class="row-between" style="margin-bottom:20px;flex-wrap:wrap;">
+        <div>
+          <h2 style="font-size:1.2rem;font-weight:700;">Session Artifacts &amp; Transcripts</h2>
+          <p class="muted-sm">Inspect files created in <code>brain/&lt;id&gt;/</code>, active subagents, background tasks, and <code>transcript.jsonl</code>.</p>
+        </div>
+        <select id="art-session-select" class="select select-inline" style="min-width:260px;"></select>
+      </div>
+
+      <div class="grid-2" style="align-items:start;">
+        <div class="card">
+          <h3 class="card-title">Conversation Artifacts</h3>
+          <div id="artifacts-list" style="display:flex;flex-direction:column;gap:6px;margin:12px 0;"></div>
+          <div id="artifact-preview" class="code-block" style="min-height:240px;max-height:420px;">Select an artifact above to preview.</div>
+        </div>
+
+        <div class="card">
+          <h3 class="card-title">Active Subagents &amp; Background Tasks</h3>
+          <div id="runtime-list" style="display:flex;flex-direction:column;gap:6px;margin:10px 0 18px;"></div>
+          <h3 class="card-title">Session Transcript (JSONL)</h3>
+          <pre id="transcript-box" class="code-block" style="min-height:220px;max-height:360px;"></pre>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/js/common.js"></script>
+  <script src="/static/js/workspace.js"></script>
+</body>
+</html>

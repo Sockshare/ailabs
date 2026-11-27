@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Documentation — AiLabs</title>
+  <link rel="stylesheet" href="/static/css/app.css" />
+</head>
+<body>
+  <div id="app-nav-root"></div>
+
+  <main class="page-shell">
+    <div class="page-header">
+      <div>
+        <h1 class="page-title">Documentation &amp; Guides</h1>
+        <p class="page-subtitle">Select one topic on the left to read a clean, focused guide.</p>
+      </div>
+      <a href="/workspace?file=README.md" id="btn-open-readme" class="btn btn-secondary btn-sm">Open README.md</a>
+    </div>
+
+    <div class="portal-layout">
+      <!-- Clean Left Sidebar Chapter Selector -->
+      <aside class="portal-nav" id="docs-nav" aria-label="Documentation Chapters">
+        <button type="button" class="portal-nav-btn active" data-chapter="overview">Getting Started</button>
+        <button type="button" class="portal-nav-btn" data-chapter="prompting">Prompting &amp; Web Search</button>
+        <button type="button" class="portal-nav-btn" data-chapter="skills">Skills: Built-in vs. Created</button>
+        <button type="button" class="portal-nav-btn" data-chapter="builder">Building Skills (SkillForge)</button>
+        <button type="button" class="portal-nav-btn" data-chapter="security">Cybersecurity Skills (31)</button>
+        <button type="button" class="portal-nav-btn" data-chapter="guardrails">AI Guardrails Playbook</button>
+        <button type="button" class="portal-nav-btn" data-chapter="api">Tools, CLI &amp; REST API</button>
+        <button type="button" class="portal-nav-btn" data-chapter="status">Live System Status</button>
+      </aside>
+
+      <!-- Single Focused Guide Rendered Here -->
+      <article id="docs-stage" class="card doc-article"></article>
+    </div>
+  </main>
+
+  <script src="/static/js/common.js"></script>
+  <script src="/static/js/docs.js"></script>
+</body>
+</html>

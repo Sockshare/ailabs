@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Settings — AiLabs</title>
+  <link rel="stylesheet" href="/static/css/app.css" />
+</head>
+<body>
+  <div id="app-nav-root"></div>
+
+  <main class="page-shell">
+    <div class="page-header">
+      <div>
+        <h1 class="page-title">Settings</h1>
+        <p class="page-subtitle">Configure AI model providers, smart model tiers, MCP integrations, and runtime guardrail hooks.</p>
+      </div>
+      <button id="btn-refresh-settings" type="button" class="btn btn-secondary btn-sm">Refresh Status</button>
+    </div>
+
+    <div class="portal-layout">
+      <aside class="portal-nav" id="settings-nav" aria-label="Settings Categories">
+        <button type="button" class="portal-nav-btn active" data-spane="providers">AI Providers &amp; Keys</button>
+        <button type="button" class="portal-nav-btn" data-spane="tiers">Model Tiers</button>
+        <button type="button" class="portal-nav-btn" data-spane="mcp">MCP Integrations</button>
+        <button type="button" class="portal-nav-btn" data-spane="hooks">Hooks &amp; Sidecars</button>
+      </aside>
+
+      <div>
+        <!-- PANEL 1: AI PROVIDERS & KEYS -->
+        <section id="spane-providers" class="card settings-pane active">
+          <h2 class="card-title">AI Providers &amp; Session API Keys</h2>
+          <p class="muted" style="margin-bottom:18px;">Keys entered here stay in volatile session memory (or load from environment variables) and are never written to transcripts.</p>
+
+          <div class="field">
+            <label class="field-label" for="set-active-provider">Default Active Provider</label>
+            <select id="set-active-provider" class="select">
+              <option value="ollama">Local Ollama</option>
+              <option value="google">Google Gemini API</option>
+              <option value="claude">Anthropic Claude API</option>
+              <option value="openai">OpenAI API</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label class="field-label" for="set-ollama-url">Local Ollama Endpoint</label>
+            <input id="set-ollama-url" type="text" class="input" value="http://127.0.0.1:11434" />
+            <div id="set-ollama-status" class="muted-sm" style="margin-top:6px;"></div>
+          </div>
+
+          <div class="field">
+            <label class="field-label" for="set-google-key">Google Gemini API Key (<code>GEMINI_API_KEY</code>)</label>
+            <input id="set-google-key" type="password" class="input" placeholder="AIza..." autocomplete="off" />
+          </div>
+
+          <div class="field">
+            <label class="field-label" for="set-claude-key">Anthropic Claude API Key (<code>ANTHROPIC_API_KEY</code>)</label>
+            <input id="set-claude-key" type="password" class="input" placeholder="Paste Anthropic API key..." autocomplete="off" />
+          </div>
+
+          <div class="field">
+            <label class="field-label" for="set-openai-key">OpenAI API Key (<code>OPENAI_API_KEY</code>)</label>
+            <input id="set-openai-key" type="password" class="input" placeholder="sk-..." autocomplete="off" />
+          </div>
+
+          <div class="row">
+            <button id="btn-save-providers" type="button" class="btn btn-primary btn-sm">Save Provider Settings</button>
+            <span id="set-save-msg" class="muted-sm"></span>
+          </div>
+        </section>
+
+        <!-- PANEL 2: MODEL TIERS -->
+        <section id="spane-tiers" class="card settings-pane">
+          <h2 class="card-title">Smart Model Tiers</h2>
+          <p class="muted" style="margin-bottom:18px;">Map <code>pro</code>, <code>flash</code>, and <code>flash_lite</code> aliases for the active provider.</p>
+
+          <div class="field">
+            <label class="field-label" for="tier-provider">Configure Tiers For</label>
+            <select id="tier-provider" class="select">
+              <option value="ollama">Local Ollama</option>
+              <option value="google">Google Gemini</option>
+              <option value="claude">Anthropic Claude</option>
+              <option value="openai">OpenAI</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label class="field-label" for="tier-pro"><code>pro</code> Tier (Deep Reasoning &amp; Multi-File Refactors)</label>
+            <input id="tier-pro" type="text" class="input" />
+          </div>
+          <div class="field">
+            <label class="field-label" for="tier-flash"><code>flash</code> Tier (Fast Research &amp; Subagents)</label>
+            <input id="tier-flash" type="text" class="input" />
+          </div>
+          <div class="field">
+            <label class="field-label" for="tier-lite"><code>flash_lite</code> Tier (Lightweight Routing)</label>
+            <input id="tier-lite" type="text" class="input" />
+          </div>
+
+          <div class="row">
+            <button id="btn-save-tiers" type="button" class="btn btn-primary btn-sm">Save Tiers</button>
+            <span id="tier-save-msg" class="muted-sm"></span>
+          </div>
+        </section>
+
+        <!-- PANEL 3: MCP INTEGRATIONS -->
+        <section id="spane-mcp" class="card settings-pane">
+          <div class="row-between" style="margin-bottom:10px;">
+            <h2 class="card-title" style="margin:0;">MCP Client Configuration</h2>
+            <button id="btn-copy-mcp" type="button" class="btn btn-secondary btn-xs">Copy JSON</button>
+          </div>
+          <p class="muted" style="margin-bottom:14px;">Connect Claude Desktop, Cursor, or Windsurf directly to AiLabs's embedded multi-skill MCP server.</p>
+          <pre id="mcp-json-box" class="code-block" style="max-height:360px;">Loading MCP config...</pre>
+        </section>
+
+        <!-- PANEL 4: GUARDRAIL HOOKS & SIDECARS -->
+        <section id="spane-hooks" class="card settings-pane">
+          <h2 class="card-title">Guardrail Hooks &amp; Background Sidecars</h2>
+          <p class="muted" style="margin-bottom:14px;">Deterministic <code>PreToolUse</code> / <code>PostToolUse</code> policies and active background sidecars discovered in the current workspace.</p>
+          <div id="hooks-sidecars-box" class="muted">Loading runtime hooks and sidecars...</div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <script src="/static/js/common.js"></script>
+  <script src="/static/js/settings.js"></script>
+</body>
+</html>

@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Skills Showcase — AiLabs</title>
+  <link rel="stylesheet" href="/static/css/app.css" />
+</head>
+<body>
+  <div id="app-nav-root"></div>
+
+  <main class="page-shell">
+    <div class="page-header">
+      <div>
+        <h1 class="page-title">Skills Showcase</h1>
+        <p id="skills-subtitle" class="page-subtitle">Loading built-in and created skills...</p>
+      </div>
+      <div class="row">
+        <button id="btn-refresh" type="button" class="btn btn-secondary btn-sm">Refresh</button>
+        <a href="/builder" class="btn btn-primary btn-sm">+ Build New Skill</a>
+      </div>
+    </div>
+
+    <div class="skills-toolbar">
+      <div class="segmented" id="skills-filter-tabs" role="tablist">
+        <button type="button" class="seg-btn active" data-filter="all">All</button>
+        <button type="button" class="seg-btn" data-filter="created">My Created</button>
+        <button type="button" class="seg-btn" data-filter="builtin">Built-in</button>
+        <button type="button" class="seg-btn" data-filter="security">Cybersecurity</button>
+        <button type="button" class="seg-btn" data-filter="other">Rules &amp; Agents</button>
+      </div>
+
+      <div class="search-box">
+        <input id="skills-search" type="text" class="input" placeholder="Search skills by name or capability..." />
+      </div>
+    </div>
+
+    <div id="skills-grid" class="grid-3"></div>
+  </main>
+
+  <!-- Sleek Slide-Over Inspector Drawer (Only appears when a card is clicked) -->
+  <div id="skill-drawer-backdrop" class="drawer-backdrop" role="dialog" aria-modal="true">
+    <div class="drawer-sheet">
+      <div class="row-between">
+        <div>
+          <h2 id="drawer-title" style="font-size:1.1rem;font-weight:700;">Skill Specification</h2>
+          <div id="drawer-tags" class="row" style="margin-top:6px;"></div>
+        </div>
+        <button id="btn-close-drawer" type="button" class="btn btn-ghost btn-sm">✕ Close</button>
+      </div>
+
+      <div class="row row-wrap">
+        <a id="drawer-use-link" href="/" class="btn btn-primary btn-sm">Prompt with Skill</a>
+        <a id="drawer-edit-link" href="/workspace" class="btn btn-secondary btn-sm">Edit in Workspace</a>
+      </div>
+
+      <div class="muted-sm" style="font-family:var(--font-mono);overflow:hidden;text-overflow:ellipsis;" id="drawer-path"></div>
+      <pre id="drawer-body" class="code-block" style="flex:1;min-height:0;"></pre>
+    </div>
+  </div>
+
+  <script src="/static/js/common.js"></script>
+  <script src="/static/js/skills.js"></script>
+</body>
+</html>

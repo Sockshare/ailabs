@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Prompting — AiLabs</title>
+  <link rel="stylesheet" href="/static/css/app.css" />
+</head>
+<body class="viewport-locked">
+  <div id="app-nav-root"></div>
+
+  <div class="prompt-layout" id="prompt-layout">
+    <!-- Collapsible Session History Sidebar -->
+    <aside class="history-sidebar" aria-label="Chat Sessions">
+      <div class="row-between">
+        <strong style="font-size:0.86rem;">Conversations</strong>
+        <button id="btn-new-chat" type="button" class="btn btn-primary btn-xs">+ New</button>
+      </div>
+      <div id="sessions-list" class="history-list"></div>
+    </aside>
+
+    <!-- Main Centered Prompting Canvas -->
+    <main class="prompt-main">
+      <div class="prompt-subbar">
+        <div class="row">
+          <button id="btn-toggle-history" type="button" class="btn btn-ghost btn-xs" title="Toggle conversation sidebar">☰ History</button>
+          <span id="session-title-label" class="muted-sm">New Conversation</span>
+        </div>
+        <div class="row">
+          <a href="/skills" class="btn btn-ghost btn-xs">Browse Skills →</a>
+        </div>
+      </div>
+
+      <div id="chat-feed" class="chat-feed" tabindex="0">
+        <div id="chat-feed-inner" class="chat-feed-inner"></div>
+      </div>
+
+      <div id="modal-slot" style="max-width:820px;width:100%;margin:0 auto;padding:0 24px;"></div>
+
+      <!-- Clean Floating Composer -->
+      <div class="composer-dock">
+        <div class="composer-card">
+          <textarea
+            id="prompt-input"
+            class="composer-textarea"
+            rows="2"
+            placeholder="Message your LLM... (Ctrl+Enter to send)"
+          ></textarea>
+          <div class="composer-footer">
+            <div class="row row-wrap" style="gap:8px;">
+              <select id="provider-select" class="select select-inline" title="AI Provider">
+                <option value="ollama">Ollama (Local)</option>
+                <option value="google">Google Gemini</option>
+                <option value="claude">Claude API</option>
+                <option value="openai">OpenAI API</option>
+              </select>
+
+              <select id="model-select" class="select select-inline" title="Model or Tier"></select>
+
+              <button id="btn-web-toggle" type="button" class="web-toggle-btn" title="Enable live web search for local &amp; cloud models">
+                🌐 Web: Off
+              </button>
+
+              <select id="slash-insert" class="select select-inline" style="min-width:120px;" title="Insert slash command">
+                <option value="">/ Commands</option>
+                <option value="/plan ">/plan — Plan first</option>
+                <option value="/goal ">/goal — Deep verification</option>
+                <option value="/grill-me ">/grill-me — Align design</option>
+                <option value="/owl ">/owl — Critical review</option>
+                <option value="/teamwork-preview ">/teamwork-preview — Subagents</option>
+                <option value="/browser ">/browser — Live web lookup</option>
+                <option value="/learn ">/learn — Save preference</option>
+                <option value="/schedule ">/schedule — Timer / cron</option>
+              </select>
+            </div>
+
+            <button id="btn-send" type="button" class="btn btn-primary btn-sm">Send</button>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script src="/static/js/common.js"></script>
+  <script src="/static/js/prompt.js"></script>
+</body>
+</html>

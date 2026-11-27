@@ -200,9 +200,21 @@ class AiLabsRequestHandler(BaseHTTPRequestHandler):
         if handle_skillforge_get(self, route, qs):
             return
 
-        # Serve static UI files
-        if route in ("/", "/index.html"):
-            target_file = STATIC_DIR / "index.html"
+        # Serve dedicated multi-page HTML routes & static assets
+        page_routes = {
+            "/": "pages/prompt.html",
+            "/index.html": "pages/prompt.html",
+            "/prompt": "pages/prompt.html",
+            "/skills": "pages/skills.html",
+            "/builder": "pages/builder.html",
+            "/guardrails": "pages/guardrails.html",
+            "/workspace": "pages/workspace.html",
+            "/docs": "pages/docs.html",
+            "/settings": "pages/settings.html",
+        }
+        clean_route = route.rstrip("/") or "/"
+        if clean_route in page_routes:
+            target_file = STATIC_DIR / page_routes[clean_route]
         elif route.startswith("/static/"):
             rel = route[len("/static/") :]
             target_file = (STATIC_DIR / rel).resolve()
@@ -221,6 +233,7 @@ class AiLabsRequestHandler(BaseHTTPRequestHandler):
         self.send_response(HTTPStatus.OK)
         self.send_header("Content-Type", mime or "application/octet-stream")
         self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store, no-cache, must-revalidate")
         self.end_headers()
         self.wfile.write(data)
 

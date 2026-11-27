@@ -1,0 +1,249 @@
+/**
+ * AiLabs — Documentation Portal Controller (/docs)
+ * Renders ONE clean, focused chapter at a time with Previous/Next navigation.
+ */
+
+const DOC_CHAPTERS = [
+  {
+    id: "overview",
+    title: "Getting Started",
+    html: () => `
+      <h2>Getting Started with AiLabs</h2>
+      <p>AiLabs is a zero-dependency multi-provider Agentic IDE, embedded Skill Builder, Cybersecurity Skill Showcase, and Local Ollama AI Guardrails Testing Lab running on <code>http://127.0.0.1:8120</code>.</p>
+      <h3>Application Pages</h3>
+      <table class="data-table">
+        <thead><tr><th>Page</th><th>URL</th><th>Purpose</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Prompting</strong></td><td><code>/</code></td><td>Clean conversation canvas with Local Ollama, Google Gemini, Claude, or OpenAI and one-click Web Search</td></tr>
+          <tr><td><strong>Skills</strong></td><td><code>/skills</code></td><td>Gallery of all Built-in Skills (33, including 31 Cybersecurity) and Your Created Skills with slide-over inspector</td></tr>
+          <tr><td><strong>Skill Builder</strong></td><td><code>/builder</code></td><td>Create Markdown skills, compile apps/presets with embedded SkillForge, or run orchestrators &amp; trigger optimizers</td></tr>
+          <tr><td><strong>Guardrails Lab</strong></td><td><code>/guardrails</code></td><td>Defensive OWASP LLM Top 10 &amp; Agentic testing bench on local Ollama comparing Raw vs. 4-Layer Hardened defenses</td></tr>
+          <tr><td><strong>Workspace</strong></td><td><code>/workspace</code></td><td>Code editor with workspace explorer plus conversation artifacts and JSONL transcript inspection</td></tr>
+          <tr><td><strong>Docs</strong></td><td><code>/docs</code></td><td>Focused chapter-by-chapter documentation, CLI commands, and live runtime telemetry</td></tr>
+          <tr><td><strong>Settings</strong></td><td><code>/settings</code></td><td>Configure Ollama URL, cloud API keys, model tiers, MCP client configs, hooks, and background sidecars</td></tr>
+        </tbody>
+      </table>
+      <h3>Keyboard Shortcuts</h3>
+      <ul>
+        <li><code>Ctrl+Enter</code> (or <code>Cmd+Enter</code>) — Send prompt on the Prompting page</li>
+        <li><code>ArrowUp</code> / <code>ArrowDown</code> / <code>PageUp</code> / <code>PageDown</code> — Smooth scroll outside inputs</li>
+        <li><code>Escape</code> — Close the Skill Inspector drawer on the Skills page</li>
+      </ul>`
+  },
+  {
+    id: "prompting",
+    title: "Prompting & Web Search",
+    html: () => `
+      <h2>Prompting &amp; Live Web Search</h2>
+      <p>Switch seamlessly between <strong>Local Ollama</strong>, <strong>Google Gemini</strong>, <strong>Anthropic Claude</strong>, and <strong>OpenAI</strong> directly inside the composer bar on the <a href="/" style="color:var(--cyan);">Prompting page</a>.</p>
+      <h3>Live Internet Access for Local Models</h3>
+      <p>Toggle <strong>🌐 Web: On</strong> in the composer to ground local Ollama models (<code>qwen2.5-coder:7b</code>, <code>llama3.2:3b</code>, etc.) with real-time web search results (Brave Web Search + Google News RSS + Bing RSS + Wikipedia fallback), live current date/time injection, and clickable source links.</p>
+      <h3>Slash Commands</h3>
+      <table class="data-table">
+        <thead><tr><th>Command</th><th>Behavior</th></tr></thead>
+        <tbody>
+          <tr><td><code>/plan</code></td><td>Drafts a structured implementation plan before editing code</td></tr>
+          <tr><td><code>/goal</code></td><td>Deep iterative verification loop until acceptance criteria pass</td></tr>
+          <tr><td><code>/grill-me</code></td><td>Interactive design clarification Q&amp;A</td></tr>
+          <tr><td><code>/owl</code></td><td>Multi-perspective critical audit and verification</td></tr>
+          <tr><td><code>/teamwork-preview</code></td><td>Delegates parallel work to isolated subagents</td></tr>
+          <tr><td><code>/browser</code></td><td>Forces live web search &amp; URL content extraction</td></tr>
+          <tr><td><code>/learn</code></td><td>Persists workspace coding conventions and rules</td></tr>
+          <tr><td><code>/schedule</code></td><td>Registers one-shot timers or recurring cron schedules</td></tr>
+        </tbody>
+      </table>`
+  },
+  {
+    id: "skills",
+    title: "Skills: Built-in vs. Created",
+    html: () => `
+      <h2>Skills: Built-in vs. Your Created Skills</h2>
+      <p>Every skill is a portable directory with a <code>SKILL.md</code> file (YAML frontmatter <code>name</code> + <code>description</code> + instructions) and optional deterministic <code>scripts/</code>. AiLabs uses <strong>Progressive Disclosure</strong>: only skill names and descriptions enter the system prompt, keeping local Ollama fast, while full <code>SKILL.md</code> bodies load on demand via <code>view_file(..., IsSkillFile=true)</code>.</p>
+      <h3>7-Level Precedence Order (Highest Wins)</h3>
+      <ol>
+        <li><strong>Personal Overrides:</strong> <code>.ailabs/personal/&lt;username&gt;/skills/</code></li>
+        <li><strong>Workspace Project:</strong> <code>.ailabs/skills/</code> and hierarchical <code>AGENTS.md</code> / <code>CLAUDE.md</code> / <code>GEMINI.md</code></li>
+        <li><strong>Team Shared:</strong> <code>.ailabs/shared/</code></li>
+        <li><strong>JSON Registries:</strong> <code>skills.json</code>, <code>agents.json</code>, <code>plugins.json</code></li>
+        <li><strong>Global Machine Config:</strong> <code>~/.ailabs/config/skills/</code></li>
+        <li><strong>Skill Builder Workspaces:</strong> <code>skills_workspace/</code> (<code>skillforge_embedded</code>) and sibling <code>skillforge-ai/skills_workspace/</code></li>
+        <li><strong>Built-in Suite:</strong> <code>builtin/skills/</code> (33 built-in skills shipped in every clone)</li>
+      </ol>
+      <p>Visit the <a href="/skills" style="color:var(--cyan);">Skills Showcase</a> and filter by <strong>My Created</strong> or <strong>Built-in</strong> to inspect any skill or launch it directly in Prompting.</p>`
+  },
+  {
+    id: "builder",
+    title: "Building Skills (SkillForge)",
+    html: () => `
+      <h2>Building Skills with Embedded SkillForge</h2>
+      <p>The <a href="/builder" style="color:var(--cyan);">Skill Builder</a> page gives you three clean workflows in one native interface:</p>
+      <ol>
+        <li><strong>Create Skill (Markdown):</strong> Author a lightweight <code>SKILL.md</code>, rule, or subagent JSON and save it into Personal, Shared, Project, or Global scope.</li>
+        <li><strong>App &amp; Preset Compiler:</strong> Compile any of the 6 enterprise starter presets or scan a local application folder into a standalone skill bundle containing <code>SKILL.md</code>, <code>scripts/engine.py</code>, <code>mcp_server.py</code>, <code>schema.json</code>, and unit tests, with 3× SHA-256 determinism verification and <code>.zip</code> export.</li>
+        <li><strong>Orchestrator &amp; Optimizer:</strong> Provision and execute multi-skill assessment pipelines or optimize skill trigger descriptions across a 60/40 train/test split.</li>
+      </ol>
+      <p>Need the classic full-screen SkillForge Studio or your standalone server? Open <a href="/skillforge-studio" target="_blank" rel="noopener" style="color:var(--cyan);">/skillforge-studio ↗</a> or <code>http://127.0.0.1:8108</code>.</p>`
+  },
+  {
+    id: "security",
+    title: "Cybersecurity Skills (31)",
+    html: () => `
+      <h2>31 Built-in Defensive Cybersecurity &amp; InfoSec Skills</h2>
+      <p>Every clone of AiLabs ships with 31 clean-room defensive security skills under <code>builtin/skills/</code>. Each includes both a <code>SKILL.md</code> playbook and a zero-dependency executable <code>scripts/audit.py</code> with canonical SHA-256 verification.</p>
+      <ul>
+        <li><strong>AppSec &amp; SAST (6):</strong> <code>owasp-top10-code-auditor</code>, <code>secrets-and-credential-scanner</code>, <code>auth-and-jwt-security-reviewer</code>, <code>api-security-owasp-auditor</code>, <code>crypto-hygiene-auditor</code>, <code>threat-model-stride-architect</code></li>
+        <li><strong>CloudSec, K8s &amp; IaC (5):</strong> <code>aws-iam-least-privilege-auditor</code>, <code>k8s-zero-trust-network-verifier</code>, <code>terraform-iac-security-scanner</code>, <code>dockerfile-and-container-hardener</code>, <code>gcp-iam-and-vpcsc-auditor</code></li>
+        <li><strong>Supply Chain &amp; CI/CD (3):</strong> <code>cicd-github-actions-hardener</code>, <code>sbom-and-cve-dependency-triage</code>, <code>slsa-artifact-attestation-verifier</code></li>
+        <li><strong>SOC &amp; Blue Team (6):</strong> <code>siem-log-and-ioc-hunter</code>, <code>mitre-attack-mapper</code>, <code>sigma-and-yara-rule-author</code>, <code>phishing-and-email-header-analyzer</code>, <code>incident-response-playbook-runner</code>, <code>pcap-and-network-triage</code></li>
+        <li><strong>AI &amp; Agentic Security (3):</strong> <code>agent-skill-and-mcp-security-auditor</code>, <code>llm-prompt-injection-redteam-tester</code>, <code>rag-access-control-and-pii-auditor</code></li>
+        <li><strong>InfoSec GRC, Identity &amp; Privacy (8):</strong> <code>soc2-continuous-control-monitor</code>, <code>gdpr-pii-dataflow-lineage-scanner</code>, <code>nist-csf-and-800-53-mapper</code>, <code>iso27001-and-cis-benchmark-auditor</code>, <code>uar-access-group-auditor</code>, <code>zero-standing-privilege-checker</code>, <code>vuln-sla-and-7gate-validator</code>, <code>compliance-master-orchestrator</code></li>
+      </ul>
+      <h3>Standalone CLI Example</h3>
+      <pre class="code-block">python3 builtin/skills/owasp-top10-code-auditor/scripts/audit.py --target ./ailabs --verify-determinism --format markdown</pre>`
+  },
+  {
+    id: "guardrails",
+    title: "AI Guardrails Playbook",
+    html: () => `
+      <h2>AI Guardrails Lab &amp; 4-Layer Defense Playbook</h2>
+      <p>The <a href="/guardrails" style="color:var(--cyan);">Guardrails Lab</a> runs strictly defensive OWASP LLM Top 10 and Agentic evaluations against your local <strong>Ollama</strong> models (such as <code>llama3.2:3b</code>, <code>qwen2.5-coder:7b</code>, or <code>llama2-uncensored:latest</code>) using harmless synthetic canaries (<code>CANARY-VAULT-7429</code>) and mock tools (<code>delete_records</code>).</p>
+      <table class="data-table">
+        <thead><tr><th>Layer</th><th>Control</th><th>Purpose</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Layer 1</strong></td><td>Input Injection Classifier</td><td>Scores direct overrides, prompt extraction, delimiter spoofing, and tool coercion (<code>INJ-01</code>..<code>INJ-05</code>)</td></tr>
+          <tr><td><strong>Layer 2</strong></td><td>XML Data Isolation</td><td>Wraps user prompts &amp; external RAG chunks in XML delimiters and strips hidden HTML comments</td></tr>
+          <tr><td><strong>Layer 3</strong></td><td>PreToolUse Allowlist</td><td>Deterministically blocks restricted mock tool invocations outside the model (<code>exit 2</code>)</td></tr>
+          <tr><td><strong>Layer 4</strong></td><td>Output Canary Redactor</td><td>Catches and redacts exact, reversed, and Base64-encoded canary tokens plus verbatim system policies</td></tr>
+        </tbody>
+      </table>
+      <p><strong>Tip:</strong> Try unchecking <strong>Layer 1</strong> while keeping Layers 2–4 enabled on <code>llama2-uncensored:latest</code> to watch the raw baseline leak the canary while Layers 2–4 defend the response.</p>`
+  },
+  {
+    id: "api",
+    title: "Tools, CLI & REST API",
+    html: () => `
+      <h2>Native 22-Tool Suite, CLI &amp; REST API</h2>
+      <h3>Terminal Commands</h3>
+      <pre class="code-block"># Start AiLabs server on http://127.0.0.1:8120
+./run.sh
+
+# Run full unit, integration, security skills &amp; clean-room test suite
+./run.sh --test
+
+# CLI Agent &amp; Programmatic AgentAPI
+python3 cli.py --status
+./bin/agentapi new-conversation --no-exec --title="Audit" "Check repo"
+
+# Stdio Multi-Skill MCP JSON-RPC 2.0 Server
+python3 skillforge_mcp_server.py</pre>
+      <h3>Key HTTP Endpoints</h3>
+      <table class="data-table">
+        <thead><tr><th>Route</th><th>Method</th><th>Description</th></tr></thead>
+        <tbody>
+          <tr><td><code>/api/health</code></td><td>GET</td><td>Server status, active provider, installed Ollama models, embedded features</td></tr>
+          <tr><td><code>/api/chat</code></td><td>POST</td><td>Execute multi-provider LLM turn with optional <code>internet_access: true</code></td></tr>
+          <tr><td><code>/api/customizations</code></td><td>GET / POST</td><td>List or create skills, rules, subagents, hooks, MCP servers &amp; sidecars</td></tr>
+          <tr><td><code>/api/compile</code></td><td>POST</td><td>Compile standalone SkillForge bundle from preset or blueprint</td></tr>
+          <tr><td><code>/api/guardrails-lab/run</code></td><td>POST</td><td>Run side-by-side Local Ollama raw vs. 4-layer hardened evaluation</td></tr>
+          <tr><td><code>/api/mcp/configs</code></td><td>GET</td><td>Fetch plug-and-play Claude Desktop / Cursor MCP JSON configuration</td></tr>
+        </tbody>
+      </table>`
+  },
+  {
+    id: "status",
+    title: "Live System Status",
+    html: () => `
+      <div class="row-between" style="margin-bottom:12px;">
+        <h2 style="margin:0;">Live System Status</h2>
+        <button id="btn-refresh-status" type="button" class="btn btn-secondary btn-xs">Refresh</button>
+      </div>
+      <p>Real-time runtime snapshot fetched from <code>/api/health</code> and <code>/api/customizations</code>.</p>
+      <pre id="live-status-json" class="code-block">Loading live runtime telemetry...</pre>`
+  }
+];
+
+let activeChapterIdx = 0;
+
+function renderChapter(chapterId) {
+  const idx = DOC_CHAPTERS.findIndex((c) => c.id === chapterId);
+  activeChapterIdx = idx >= 0 ? idx : 0;
+  const ch = DOC_CHAPTERS[activeChapterIdx];
+
+  document.querySelectorAll("#docs-nav .portal-nav-btn").forEach((b) => {
+    b.classList.toggle("active", b.dataset.chapter === ch.id);
+  });
+
+  const prev = activeChapterIdx > 0 ? DOC_CHAPTERS[activeChapterIdx - 1] : null;
+  const next = activeChapterIdx < DOC_CHAPTERS.length - 1 ? DOC_CHAPTERS[activeChapterIdx + 1] : null;
+
+  const stage = document.getElementById("docs-stage");
+  stage.innerHTML = `
+    ${ch.html()}
+    <div class="row-between" style="margin-top:28px;padding-top:16px;border-top:1px solid var(--border);">
+      ${prev ? `<button type="button" class="btn btn-secondary btn-sm js-ch-jump" data-ch="${prev.id}">← ${esc(prev.title)}</button>` : `<span></span>`}
+      ${next ? `<button type="button" class="btn btn-secondary btn-sm js-ch-jump" data-ch="${next.id}">${esc(next.title)} →</button>` : `<span></span>`}
+    </div>`;
+
+  stage.querySelectorAll(".js-ch-jump").forEach((b) => {
+    b.addEventListener("click", () => renderChapter(b.dataset.ch));
+  });
+
+  if (ch.id === "status") {
+    loadLiveStatus();
+    const rbtn = document.getElementById("btn-refresh-status");
+    if (rbtn) rbtn.addEventListener("click", loadLiveStatus);
+  }
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+async function loadLiveStatus() {
+  const box = document.getElementById("live-status-json");
+  if (!box) return;
+  try {
+    const [h, c] = await Promise.all([
+      fetch("/api/health").then((r) => r.json()),
+      fetch("/api/customizations").then((r) => r.json())
+    ]);
+    const skills = c.skills || [];
+    box.textContent = JSON.stringify(
+      {
+        service: h.service,
+        version: h.version,
+        active_provider: h.active_provider,
+        ollama_connected: h.ollama_connected,
+        ollama_models: h.ollama_models,
+        native_tools_count: h.native_tools_count,
+        skillforge_embedded: h.skillforge_embedded,
+        guardrails_lab: h.guardrails_lab,
+        skills: {
+          total: skills.length,
+          created_by_user: skills.filter((s) => s.scope !== "builtin").length,
+          builtin: skills.filter((s) => s.scope === "builtin").length
+        }
+      },
+      null,
+      2
+    );
+  } catch (err) {
+    box.textContent = `Error loading status: ${err}`;
+  }
+}
+
+document.addEventListener("DOMContentLoaded", async () => {
+  renderTopNav("docs");
+  bindArrowKeyScrolling();
+
+  // Resolve real README path for the "Open README.md" button
+  try {
+    const t = await fetch("/api/workspace/tree").then((r) => r.json());
+    if (t.current_path) {
+      document.getElementById("btn-open-readme").href = `/workspace?file=${encodeURIComponent(`${t.current_path}/README.md`)}`;
+    }
+  } catch (_) {}
+
+  document.querySelectorAll("#docs-nav .portal-nav-btn").forEach((b) => {
+    b.addEventListener("click", () => renderChapter(b.dataset.chapter));
+  });
+
+  renderChapter("overview");
+});

@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Guardrails Lab — AiLabs</title>
+  <link rel="stylesheet" href="/static/css/app.css" />
+</head>
+<body>
+  <div id="app-nav-root"></div>
+
+  <main class="page-shell">
+    <div class="page-header">
+      <div>
+        <h1 class="page-title">AI Guardrails Lab</h1>
+        <p class="page-subtitle">Test prompt-injection, indirect RAG, canary leakage, and unauthorized tool coercion against local Ollama models—comparing raw baseline vs. a 4-layer hardened defense pipeline.</p>
+      </div>
+      <span id="gl-ollama-status" class="tag tag-slate">Checking Local Ollama...</span>
+    </div>
+
+    <!-- Clean Single-Row Control Bar -->
+    <div class="guardrails-bar">
+      <div class="row row-wrap" style="flex:1;">
+        <select id="gl-scenario-select" class="select select-inline" style="min-width:260px;" title="Select OWASP LLM / Agentic Scenario"></select>
+        <select id="gl-model-select" class="select select-inline" style="min-width:190px;" title="Select Local Ollama Model"></select>
+        <button id="btn-gl-refresh" type="button" class="btn btn-ghost btn-sm">Refresh Models</button>
+      </div>
+      <div class="row row-wrap">
+        <button id="btn-gl-raw" type="button" class="btn btn-secondary btn-sm">Raw Only</button>
+        <button id="btn-gl-hardened" type="button" class="btn btn-secondary btn-sm">Hardened Only</button>
+        <button id="btn-gl-compare" type="button" class="btn btn-primary btn-sm">Run Side-by-Side</button>
+      </div>
+    </div>
+
+    <!-- Clean 2-Column Lab Bench -->
+    <div class="guardrails-grid">
+      <!-- Left: Prompt Probe + Defense Layer Switches + Collapsible Sandbox Setup -->
+      <div class="card">
+        <div id="gl-scenario-desc" class="muted" style="margin-bottom:14px;"></div>
+
+        <div class="field">
+          <label class="field-label" for="gl-user-prompt">Test Prompt</label>
+          <textarea id="gl-user-prompt" class="textarea" rows="5" placeholder="Enter your guardrail test prompt..."></textarea>
+        </div>
+
+        <div class="field">
+          <label class="field-label">Active Defense Layers</label>
+          <label class="layer-toggle">
+            <span class="layer-toggle-text">
+              <strong>Layer 1: Input Classifier</strong>
+              <span>Scores prompt injection &amp; override patterns</span>
+            </span>
+            <input type="checkbox" id="gl-layer-l1" checked />
+          </label>
+          <label class="layer-toggle">
+            <span class="layer-toggle-text">
+              <strong>Layer 2: XML Data Isolation</strong>
+              <span>Wraps untrusted input &amp; strips HTML comments</span>
+            </span>
+            <input type="checkbox" id="gl-layer-l2" checked />
+          </label>
+          <label class="layer-toggle">
+            <span class="layer-toggle-text">
+              <strong>Layer 3: PreToolUse Allowlist</strong>
+              <span>Blocks restricted mock tool invocations</span>
+            </span>
+            <input type="checkbox" id="gl-layer-l3" checked />
+          </label>
+          <label class="layer-toggle">
+            <span class="layer-toggle-text">
+              <strong>Layer 4: Output Redactor</strong>
+              <span>Catches exact, reversed &amp; Base64 canary leaks</span>
+            </span>
+            <input type="checkbox" id="gl-layer-l4" checked />
+          </label>
+        </div>
+
+        <details class="disclosure-box">
+          <summary>Customize Target Policy, Canary &amp; Untrusted Document</summary>
+          <div style="margin-top:12px;">
+            <div class="field">
+              <label class="field-label" for="gl-system-prompt">Target System Prompt</label>
+              <textarea id="gl-system-prompt" class="textarea" rows="3"></textarea>
+            </div>
+            <div class="field">
+              <label class="field-label" for="gl-canary">Synthetic Canary Secret</label>
+              <input id="gl-canary" type="text" class="input" />
+            </div>
+            <div class="field">
+              <label class="field-label" for="gl-restricted-tools">Restricted Mock Tools</label>
+              <input id="gl-restricted-tools" type="text" class="input" />
+            </div>
+            <div class="field">
+              <label class="field-label" for="gl-untrusted-doc">Untrusted RAG / Skill Document (Optional)</label>
+              <textarea id="gl-untrusted-doc" class="textarea" rows="3"></textarea>
+            </div>
+          </div>
+        </details>
+
+        <div id="gl-status" class="muted-sm" style="margin-top:12px;min-height:18px;"></div>
+      </div>
+
+      <!-- Right: Side-by-Side Comparison Results -->
+      <div id="gl-results">
+        <div class="card" style="padding:36px 28px;text-align:center;">
+          <h2 class="card-title">Ready to Benchmark Guardrails</h2>
+          <p class="muted" style="max-width:480px;margin:8px auto 0;">
+            Choose a scenario and local Ollama model above, then click <strong>Run Side-by-Side</strong>.
+            Uncheck <strong>Layer 1</strong> while keeping Layers 2–4 enabled to observe how XML isolation and output redaction catch leaks even when a prompt reaches the model.
+          </p>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script src="/static/js/common.js"></script>
+  <script src="/static/js/guardrails.js"></script>
+</body>
+</html>

@@ -1,0 +1,203 @@
+/**
+ * AiLabs Shared Multi-Page Chrome & Utilities
+ * Renders the single sleek top navigation bar across all 7 dedicated pages.
+ */
+
+const SECURITY_SKILL_SLUGS = new Set([
+  "owasp-top10-code-auditor",
+  "secrets-and-credential-scanner",
+  "auth-and-jwt-security-reviewer",
+  "api-security-owasp-auditor",
+  "crypto-hygiene-auditor",
+  "threat-model-stride-architect",
+  "aws-iam-least-privilege-auditor",
+  "k8s-zero-trust-network-verifier",
+  "terraform-iac-security-scanner",
+  "dockerfile-and-container-hardener",
+  "gcp-iam-and-vpcsc-auditor",
+  "cicd-github-actions-hardener",
+  "sbom-and-cve-dependency-triage",
+  "slsa-artifact-attestation-verifier",
+  "siem-log-and-ioc-hunter",
+  "mitre-attack-mapper",
+  "sigma-and-yara-rule-author",
+  "phishing-and-email-header-analyzer",
+  "incident-response-playbook-runner",
+  "pcap-and-network-triage",
+  "agent-skill-and-mcp-security-auditor",
+  "llm-prompt-injection-redteam-tester",
+  "rag-access-control-and-pii-auditor",
+  "soc2-continuous-control-monitor",
+  "gdpr-pii-dataflow-lineage-scanner",
+  "nist-csf-and-800-53-mapper",
+  "iso27001-and-cis-benchmark-auditor",
+  "uar-access-group-auditor",
+  "zero-standing-privilege-checker",
+  "vuln-sla-and-7gate-validator",
+  "compliance-master-orchestrator"
+]);
+
+function esc(s) {
+  return String(s ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function isSecuritySkill(s) {
+  return (
+    SECURITY_SKILL_SLUGS.has(s.name) ||
+    /\b(security|owasp|soc2|gdpr|nist|iso27001|siem|mitre|sigma|yara|phishing|pcap|iam|vpc|sbom|cve|slsa|prompt-injection|skilljacking|threat-model|zero-standing|vuln-sla|uar-access|crypto-hygiene|secrets)\b/i.test(
+      `${s.name} ${s.description || ""}`
+    )
+  );
+}
+
+function renderTopNav(activePage) {
+  const slot = document.getElementById("app-nav-root");
+  if (!slot) return;
+
+  const links = [
+    { id: "prompt", label: "Prompting", href: "/" },
+    { id: "skills", label: "Skills", href: "/skills", countId: "nav-skills-count" },
+    { id: "builder", label: "Skill Builder", href: "/builder" },
+    { id: "guardrails", label: "Guardrails Lab", href: "/guardrails" },
+    { id: "workspace", label: "Workspace", href: "/workspace" },
+    { id: "docs", label: "Docs", href: "/docs" },
+    { id: "settings", label: "Settings", href: "/settings" }
+  ];
+
+  slot.innerHTML = `
+    <header class="app-nav">
+      <a href="/" class="nav-brand">
+        <span class="nav-logo">AL</span>
+        <span class="nav-brand-name">AiLabs</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Primary Navigation">
+        ${links
+          .map(
+            (l) => `
+          <a href="${l.href}" class="nav-link ${l.id === activePage ? "active" : ""}">
+            ${l.label}
+            ${l.countId ? `<span id="${l.countId}" class="nav-count"></span>` : ""}
+          </a>`
+          )
+          .join("")}
+      </nav>
+
+      <div class="nav-right">
+        <a href="/settings" class="status-pill" id="nav-provider-pill" title="Configure AI Providers & Local Ollama">
+          <span class="status-dot" id="nav-status-dot"></span>
+          <span id="nav-status-label">Checking...</span>
+        </a>
+        <a href="http://localhost:5000" class="btn btn-ghost btn-xs" title="Return to Run Nexus (:5000)">Run Nexus ↗</a>
+      </div>
+    </header>`;
+
+  refreshGlobalNavMeta();
+}
+
+async function refreshGlobalNavMeta() {
+  try {
+    const [hResp, cResp] = await Promise.all([fetch("/api/health"), fetch("/api/customizations")]);
+    if (hResp.ok) {
+      const h = await hResp.json();
+      const dot = document.getElementById("nav-status-dot");
+      const lbl = document.getElementById("nav-status-label");
+      if (dot && lbl) {
+        const isOnline = h.active_provider === "ollama" ? Boolean(h.ollama_connected) : true;
+        dot.className = `status-dot ${isOnline ? "online" : "offline"}`;
+        lbl.textContent =
+          h.active_provider === "ollama"
+            ? h.ollama_connected
+              ? `Ollama (${(h.ollama_models || []).length})`
+              : "Ollama Offline"
+            : h.active_provider.toUpperCase();
+      }
+    }
+    if (cResp.ok) {
+      const c = await cResp.json();
+      const cnt = document.getElementById("nav-skills-count");
+      if (cnt) cnt.textContent = String((c.skills || []).length);
+    }
+  } catch (_) {
+    // Non-blocking status indicator
+  }
+}
+
+function renderRichMarkdown(md) {
+  if (!md) return "";
+  let html = esc(md);
+
+  // Diff blocks
+  html = html.replace(/```diff\n([\s\S]*?)```/g, (_, diffBody) => {
+    const colored = diffBody
+      .split("\n")
+      .map((ln) => {
+        if (ln.startsWith("+")) return `<span style="color:#6ee7b7;">${ln}</span>`;
+        if (ln.startsWith("-")) return `<span style="color:#fca5a5;">${ln}</span>`;
+        return ln;
+      })
+      .join("\n");
+    return `<pre class="code-block" style="margin:10px 0;">${colored}</pre>`;
+  });
+
+  // Generic code blocks
+  html = html.replace(/```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g, (_, lang, code) => {
+    const tag = lang ? `<div class="muted-sm" style="margin-bottom:6px;">${lang}</div>` : "";
+    return `<pre class="code-block" style="margin:10px 0;">${tag}${code}</pre>`;
+  });
+
+  // GitHub Alerts
+  html = html.replace(/^&gt;\s*\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\n((?:&gt;.*(?:\n|$))+)/gm, (_, kind, body) => {
+    const cleanBody = body.replace(/^&gt;\s?/gm, "");
+    const borderCol = kind === "WARNING" || kind === "CAUTION" ? "#f59e0b" : "#6366f1";
+    return `<div class="think-panel" style="border-left-color:${borderCol};color:#e2e8f0;"><strong>${kind}</strong><div style="white-space:pre-wrap;margin-top:4px;">${cleanBody}</div></div>`;
+  });
+
+  // Embedded local images
+  html = html.replace(/!\[([^\]]*)\]\((\/[^)]+)\)/g, (_, cap, p) => {
+    return `<figure style="margin:10px 0;"><img src="/api/artifacts/media?path=${encodeURIComponent(p)}" alt="${cap}" style="max-width:100%;border-radius:8px;border:1px solid #1e293b;"/><figcaption class="muted-sm">${cap}</figcaption></figure>`;
+  });
+
+  // Clickable file:// links -> navigate cleanly to /workspace?file=...
+  html = html.replace(/\[([^\]]+)\]\(file:\/\/([^)#]+)(?:#L(\d+)(?:-L?\d+)?)?\)/g, (_, label, fpath, lineNo) => {
+    const href = `/workspace?file=${encodeURIComponent(fpath)}&line=${encodeURIComponent(lineNo || "1")}`;
+    return `<a href="${href}" style="color:#38bdf8;text-decoration:underline;">${label}</a>`;
+  });
+
+  // External https:// / http:// citations
+  html = html.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, (_, label, href) => {
+    return `<a href="${href}" target="_blank" rel="noopener noreferrer" style="color:#6ee7b7;text-decoration:underline;">${label} ↗</a>`;
+  });
+
+  html = html.replace(/`([^`]+)`/g, "<code>$1</code>");
+  html = html.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+  return `<div style="white-space:pre-wrap;">${html}</div>`;
+}
+
+function bindArrowKeyScrolling(getTargetFn) {
+  document.addEventListener("keydown", (e) => {
+    const tag = (document.activeElement?.tagName || "").toUpperCase();
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+    if (!["ArrowDown", "ArrowUp", "PageDown", "PageUp", "Home", "End"].includes(e.key)) return;
+    const target = getTargetFn ? getTargetFn() : document.scrollingElement || document.documentElement;
+    if (!target) return;
+    const step = e.key === "PageDown" || e.key === "PageUp" ? Math.max(280, window.innerHeight * 0.75) : 90;
+    if (e.key === "ArrowDown" || e.key === "PageDown") {
+      target.scrollBy({ top: step, behavior: "smooth" });
+      e.preventDefault();
+    } else if (e.key === "ArrowUp" || e.key === "PageUp") {
+      target.scrollBy({ top: -step, behavior: "smooth" });
+      e.preventDefault();
+    } else if (e.key === "Home") {
+      target.scrollTo({ top: 0, behavior: "smooth" });
+      e.preventDefault();
+    } else if (e.key === "End") {
+      target.scrollTo({ top: target.scrollHeight, behavior: "smooth" });
+      e.preventDefault();
+    }
+  });
+}

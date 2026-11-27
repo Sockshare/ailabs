@@ -425,20 +425,23 @@ class TestNativeToolsAsyncTasksTranscriptsAndHttpServer(unittest.TestCase):
                 self.assertTrue(h.get("guardrails_lab"))
                 self.assertEqual(set(h["providers"]), {"ollama", "google", "claude", "openai"})
 
-            with urllib.request.urlopen(f"{base}/") as r:
-                ui = r.read().decode("utf-8")
-                self.assertIn("AiLabs", ui)
-                for tab_label in (
-                    "LLM Prompting",
-                    "Skills Showcase",
-                    "Skill Builder",
-                    "AI Guardrails Lab",
-                    "Docs &amp; Guides",
-                    "Code Editor",
-                    "Artifacts &amp; Logs",
-                    "Model House &amp; MCP",
-                ):
-                    self.assertIn(tab_label, ui)
+            # Verify all 7 dedicated multi-page routes serve clean separate pages
+            expected_pages = {
+                "/": "Prompting — AiLabs",
+                "/skills": "Skills Showcase — AiLabs",
+                "/builder": "Skill Builder — AiLabs",
+                "/guardrails": "AI Guardrails Lab — AiLabs",
+                "/workspace": "Workspace — AiLabs",
+                "/docs": "Documentation — AiLabs",
+                "/settings": "Settings — AiLabs",
+            }
+            for page_path, expected_title in expected_pages.items():
+                with urllib.request.urlopen(f"{base}{page_path}") as r:
+                    self.assertIn("no-store", r.headers.get("Cache-Control", ""))
+                    ui = r.read().decode("utf-8")
+                    self.assertIn(expected_title, ui)
+                    self.assertIn("/static/css/app.css", ui)
+                    self.assertIn("/static/js/common.js", ui)
 
             # Embedded SkillForge Studio HTML & API routes mounted inside AiLabs
             with urllib.request.urlopen(f"{base}/skillforge-studio") as r:
