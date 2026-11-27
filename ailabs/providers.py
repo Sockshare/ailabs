@@ -486,13 +486,13 @@ def call_provider_chat(
             else:
                 ollama_msgs.append({"role": role, "content": str(m.get("content") or "")})
 
-        eff_ctx = num_ctx if (is_large or selected_tools) else min(num_ctx, 2048)
+        # Keep num_ctx constant across chat & tool turns so Ollama never triggers a 25s model reload
         payload: Dict[str, Any] = {
             "model": resolved_model,
             "messages": ollama_msgs,
             "stream": False,
             "keep_alive": "30m",
-            "options": {"temperature": temp, "num_ctx": eff_ctx, "num_predict": 512},
+            "options": {"temperature": temp, "num_ctx": num_ctx, "num_predict": 512},
         }
         if selected_tools:
             payload["tools"] = _to_openai_tools(selected_tools)
