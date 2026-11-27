@@ -280,6 +280,14 @@ class AiLabsRequestHandler(BaseHTTPRequestHandler):
             self._send_json({"metadata": meta})
             return
 
+        if route == "/api/web/search":
+            from ailabs.tools import live_web_search
+
+            q = str(body.get("query") or "")
+            dom = str(body.get("domain") or "")
+            self._send_json(live_web_search(q, domain=dom, max_results=int(body.get("max_results") or 5)))
+            return
+
         if route == "/api/chat":
             cid = str(body.get("conversation_id") or "").strip()
             if not cid:
@@ -292,6 +300,7 @@ class AiLabsRequestHandler(BaseHTTPRequestHandler):
                 provider=body.get("provider"),
                 model=body.get("model"),
                 workspace_override=body.get("workspace"),
+                internet_access=bool(body.get("internet_access", False)),
             )
             self._send_json(res)
             return

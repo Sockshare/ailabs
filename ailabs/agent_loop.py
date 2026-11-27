@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 import os
 import platform
+import re
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -27,8 +29,10 @@ from ailabs.providers import call_provider_chat, resolve_provider_and_model
 from ailabs.sidecars import list_sidecars
 from ailabs.tools import (
     execute_native_tool,
+    fetch_url_text,
     get_native_tool_declarations,
     get_session_subagent_def,
+    live_web_search,
     mark_subagent_finished,
 )
 
@@ -53,6 +57,9 @@ def compose_agent_system_prompt(
 ) -> str:
     """Compose the complete XML-structured Agentic IDE System Prompt with Progressive Disclosure."""
     artifact_dir = BRAIN_ROOT / conversation_id
+    now_local = datetime.now().astimezone()
+    now_utc = datetime.now(timezone.utc)
+    live_dt = f"{now_local.strftime('%A, %B %d, %Y %I:%M %p %Z')} ({now_utc.strftime('%Y-%m-%dT%H:%M:%SZ')})"
 
     # 1. Rules (`always_on` in full; `model_decision` progressive summary)
     always_rules = [r for r in customizations["rules"] if r.get("trigger") != "model_decision"]
@@ -112,7 +119,7 @@ def compose_agent_system_prompt(
         "You pair-program with the USER to build, debug, refactor, verify, and orchestrate software systems.\n"
         + (f"\nRole Specialization:\n{extra_role_prompt}\n" if extra_role_prompt else "")
         + "</identity>",
-        f"<user_information>\nOS: {platform.system().lower()}\nActive Workspace: {workspace_dir}\n"
+        f"<user_information>\nOS: {platform.system().lower()}\nCurrent Date & Time: {live_dt}\nActive Workspace: {workspace_dir}\n"
         f"App Data Directory: {APP_DATA_DIR}\nConversation ID: {conversation_id}\n</user_information>",
         rules_block,
         "\n".join(mcp_lines),
@@ -238,6 +245,27 @@ from ailabs.brain import register_message_listener as _reg_listener  # noqa: E40
 _reg_listener(_reactive_wakeup_listener)
 
 
+def _format_web_grounding_block(search_payload: Dict[str, Any], fetched_pages: List[Dict[str, Any]]) -> str:
+    """Build a compact, citation-ready live internet block for local & cloud LLMs."""
+    lines = [
+        "<LIVE_INTERNET_SEARCH_RESULTS>",
+        f"Current Date: {search_payload.get('current_date', '')} ({search_payload.get('current_time_local', '')} / {search_payload.get('retrieved_at_utc', '')})",
+        f"Query: {search_payload.get('query', '')}",
+    ]
+    hits = search_payload.get("results") or []
+    if hits:
+        lines.append("Top Live Web Results:")
+        for idx, h in enumerate(hits[:5], start=1):
+            lines.append(f"{idx}. [{h.get('title', 'Result')}]({h.get('url', '')}) — {h.get('snippet', '')}")
+    else:
+        lines.append("No web snippets returned (network may be offline); use the Current Date above.")
+    for pg in fetched_pages:
+        if pg.get("ok") and pg.get("content"):
+            lines.append(f"\nFetched Page [{pg.get('title', pg['url'])}]({pg['url']}):\n{pg['content'][:1600]}")
+    lines.append("</LIVE_INTERNET_SEARCH_RESULTS>")
+    return "\n".join(lines)
+
+
 def run_agent_turn(
     conversation_id: str,
     user_message: str,
@@ -251,6 +279,7 @@ def run_agent_turn(
     enable_subagent_tools: bool = True,
     extra_role_prompt: str = "",
     max_steps: int = 10,
+    internet_access: bool = False,
 ) -> Dict[str, Any]:
     """Execute a complete multi-step ReAct agent turn across Ollama, Google Gemini, Claude, or OpenAI."""
     meta = ensure_conversation_brain(conversation_id)
@@ -277,8 +306,11 @@ def run_agent_turn(
         )
 
     # 2. Record `<USER_REQUEST>` + `<ADDITIONAL_METADATA>` into transcript
+    now_local = datetime.now().astimezone()
     expanded_req = _expand_slash_command(user_message)
-    add_meta_lines = [f"The current UTC time is: {utc_now_iso()}."]
+    add_meta_lines = [
+        f"The current date and time is: {now_local.strftime('%A, %B %d, %Y %I:%M %p %Z')} (UTC: {utc_now_iso()})."
+    ]
     if active_file:
         add_meta_lines.append(f"Open file in editor: {active_file}" + (f" (cursor line {cursor_line})" if cursor_line else ""))
     formatted_user_turn = (
@@ -307,8 +339,61 @@ def run_agent_turn(
     final_reply = ""
     final_thinking = ""
 
+    # 3b. Pre-flight Live Internet Access (when 🌐 Internet Access button is ON or /browser is used)
+    raw_stripped = user_message.strip()
+    wants_web = bool(internet_access) or raw_stripped.startswith("/browser") or raw_stripped.startswith("/web ")
+    web_grounding_block = ""
+    if wants_web and raw_stripped:
+        clean_q = re.sub(r"^/(browser|web)\s*", "", raw_stripped).strip()
+        pasted_urls = re.findall(r"https?://[^\s<>)\"']+", clean_q)[:2]
+        search_q = re.sub(r"https?://[^\s<>)\"']+", "", clean_q).strip() or (pasted_urls[0] if pasted_urls else clean_q)
+
+        web_tool_calls: List[Dict[str, Any]] = []
+        web_tool_results: List[Dict[str, Any]] = []
+        search_payload = live_web_search(search_q, max_results=5)
+        web_tool_calls.append({"id": "web_search_0", "name": "search_web", "arguments": {"query": search_q}})
+        web_tool_results.append(
+            {
+                "id": "web_search_0",
+                "name": "search_web",
+                "arguments": {"query": search_q},
+                "output": json.dumps(search_payload, indent=2),
+            }
+        )
+        fetched_pages: List[Dict[str, Any]] = []
+        for u_idx, p_url in enumerate(pasted_urls):
+            pg = fetch_url_text(p_url, max_chars=2500)
+            fetched_pages.append(pg)
+            web_tool_calls.append({"id": f"web_read_{u_idx}", "name": "read_url_content", "arguments": {"Url": p_url}})
+            web_tool_results.append(
+                {
+                    "id": f"web_read_{u_idx}",
+                    "name": "read_url_content",
+                    "arguments": {"Url": p_url},
+                    "output": pg.get("content") or json.dumps(pg, indent=2),
+                }
+            )
+
+        web_step = append_transcript_step(
+            conversation_id=conversation_id,
+            source="SYSTEM",
+            step_type="PLANNER_RESPONSE",
+            content="",
+            tool_calls=web_tool_calls,
+            tool_results=web_tool_results,
+        )
+        executed_steps.append(web_step)
+        web_grounding_block = _format_web_grounding_block(search_payload, fetched_pages)
+
     for _step in range(max_steps):
         llm_messages = build_llm_messages_with_compaction(conversation_id)
+        if web_grounding_block:
+            # Attach live web context to the latest user turn in-memory so both local Ollama and Cloud models stay grounded
+            for idx in range(len(llm_messages) - 1, -1, -1):
+                if llm_messages[idx].get("role") == "user":
+                    llm_messages[idx] = dict(llm_messages[idx])
+                    llm_messages[idx]["content"] = f"{llm_messages[idx].get('content', '')}\n\n{web_grounding_block}"
+                    break
         try:
             llm_resp = call_provider_chat(
                 messages=llm_messages,

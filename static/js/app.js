@@ -9,6 +9,14 @@ let browseParentPath = "";
 let activeOpenFile = "";
 let activeCursorLine = 1;
 let modelHouse = null;
+let internetAccessEnabled = localStorage.getItem("ailabs_internet_access") === "1";
+
+function updateInternetToggleUI() {
+  const btn = document.getElementById("btn-toggle-internet");
+  if (!btn) return;
+  btn.classList.toggle("active", internetAccessEnabled);
+  btn.textContent = internetAccessEnabled ? "🌐 Internet Access: ON" : "🌐 Internet Access: OFF";
+}
 
 function esc(s) {
   return String(s ?? "")
@@ -296,6 +304,11 @@ function renderRichMarkdown(md) {
     return `<a href="#" class="file-jump-link" data-path="${fpath}" data-line="${lineNo || 1}" style="color:#38bdf8;text-decoration:underline;">${label}</a>`;
   });
 
+  // Clickable external https:// / http:// citations from Internet Access
+  html = html.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, (_, label, href) => {
+    return `<a href="${href}" target="_blank" rel="noopener noreferrer" style="color:#6ee7b7;text-decoration:underline;">${label} ↗</a>`;
+  });
+
   // Inline code & bold
   html = html.replace(/`([^`]+)`/g, "<code>$1</code>");
   html = html.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
@@ -332,7 +345,7 @@ function renderChatTranscript(steps, meta) {
         <strong>Welcome to AiLabs Agentic IDE</strong>
         <p class="muted-xs" style="margin-top:6px;">
           Select <strong>Ollama</strong>, <strong>Google Gemini</strong>, <strong>Anthropic Claude</strong>, or <strong>OpenAI</strong> in the top bar.
-          AiLabs loads hierarchical <code>Rules</code>, progressive-disclosure <code>SKILL.md</code> packages (including shared org skills in <code>.ailabs/shared/</code> and skills built in <strong>SkillForge AI</strong>), <code>PreToolUse</code> hooks, subagents, sidecars, and eager/lazy MCP tools.
+          Toggle <strong>🌐 Internet Access</strong> below to search the live web for any prompt (even with local Ollama models!), or ask AiLabs to inspect files, edit code, run tests, and invoke skills or subagents.
         </p>
       </div>`;
     return;
@@ -353,12 +366,14 @@ function renderChatTranscript(steps, meta) {
         : "";
       const toolsHtml = (st.tool_results || [])
         .map((tr) => {
+          const isWebTool = tr.name === "search_web" || tr.name === "read_url_content";
+          const icon = isWebTool ? "🌐" : "🔧";
           const rawArgs = JSON.stringify(tr.arguments || {});
           const shortArgs = rawArgs.length > 76 ? `${rawArgs.slice(0, 73)}...` : rawArgs;
           const prettyArgs = JSON.stringify(tr.arguments || {}, null, 2);
           return `
           <details class="tool-box">
-            <summary style="cursor:pointer;color:#6ee7b7;">🔧 <strong>${esc(tr.name)}</strong> <span style="opacity:0.78;">${esc(shortArgs)}</span></summary>
+            <summary style="cursor:pointer;color:${isWebTool ? "#38bdf8" : "#6ee7b7"};">${icon} <strong>${esc(tr.name)}</strong> <span style="opacity:0.78;">${esc(shortArgs)}</span></summary>
             <div style="margin-top:6px;font-size:0.74rem;color:#94a3b8;">Arguments:</div>
             <pre style="white-space:pre-wrap;margin:4px 0 8px;color:#93c5fd;max-height:120px;overflow:auto;">${esc(prettyArgs)}</pre>
             <div style="font-size:0.74rem;color:#94a3b8;">Output:</div>
@@ -475,8 +490,9 @@ async function sendChatTurn() {
   btn.textContent = "⏳ Thinking...";
 
   const stream = document.getElementById("chat-stream");
+  const webMode = internetAccessEnabled || text.startsWith("/browser") || text.startsWith("/web ");
   stream.innerHTML += `<div class="msg-card msg-user"><div style="white-space:pre-wrap;">${esc(text)}</div></div>`;
-  stream.innerHTML += `<div id="pending-turn-card" class="msg-card msg-agent"><span class="muted-xs">⏳ AiLabs (${esc(provider)} / ${esc(model)}) is reasoning and executing tools...</span></div>`;
+  stream.innerHTML += `<div id="pending-turn-card" class="msg-card msg-agent"><span class="muted-xs">${webMode ? "🌐 Searching the live web &amp; reasoning with" : "⏳ AiLabs reasoning with"} (${esc(provider)} / ${esc(model)})...</span></div>`;
   stream.scrollTop = stream.scrollHeight;
 
   try {
@@ -490,7 +506,8 @@ async function sendChatTurn() {
         active_file: activeOpenFile || null,
         cursor_line: activeOpenFile ? activeCursorLine : null,
         provider: provider,
-        model: model
+        model: model,
+        internet_access: internetAccessEnabled
       })
     });
     const res = await resp.json();
@@ -510,6 +527,16 @@ function initAiLabs() {
     b.addEventListener("click", () => switchRightTab(b.dataset.rtab));
   });
   document.getElementById("btn-open-model-house").addEventListener("click", () => switchRightTab("models"));
+
+  const internetBtn = document.getElementById("btn-toggle-internet");
+  if (internetBtn) {
+    updateInternetToggleUI();
+    internetBtn.addEventListener("click", () => {
+      internetAccessEnabled = !internetAccessEnabled;
+      localStorage.setItem("ailabs_internet_access", internetAccessEnabled ? "1" : "0");
+      updateInternetToggleUI();
+    });
+  }
 
   const provSel = document.getElementById("top-provider-select");
   provSel.addEventListener("change", async () => {

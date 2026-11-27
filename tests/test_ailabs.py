@@ -154,6 +154,23 @@ class TestFourProviderModelHouse(unittest.TestCase):
         )
         self.assertEqual(len(gpu_tools), 22)
 
+        # Compact prompt always injects live current date/time and preserves <LIVE_INTERNET_SEARCH_RESULTS>
+        from ailabs.providers import _compact_system_prompt_for_small_ollama, _extract_clean_user_text
+
+        compact_sys = _compact_system_prompt_for_small_ollama("Workspace: /tmp", has_tools=False, has_web_context=True)
+        self.assertIn("Current date and time:", compact_sys)
+        self.assertIn("<LIVE_INTERNET_SEARCH_RESULTS>", compact_sys)
+
+        grounded_msg = (
+            "<USER_REQUEST>\nwhat is the latest Python version?\n</USER_REQUEST>\n"
+            "<LIVE_INTERNET_SEARCH_RESULTS>\n1. [Python.org](https://python.org/downloads) — Latest Python 3.15.2\n</LIVE_INTERNET_SEARCH_RESULTS>"
+        )
+        preserved = _extract_clean_user_text(grounded_msg, include_web_results=True)
+        self.assertIn("Latest Python 3.15.2", preserved)
+        web_tools = _select_ollama_tools_for_turn(decls, [{"role": "user", "content": grounded_msg}], "qwen2.5-coder:7b")
+        self.assertEqual(web_tools, [])
+
+
 
 
 class TestCustomizationsHooksAndLazyMcp(unittest.TestCase):

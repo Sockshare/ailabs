@@ -30,6 +30,8 @@ import time
 import urllib.parse
 import urllib.request
 import uuid
+import xml.etree.ElementTree as ET
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
@@ -1184,35 +1186,14 @@ def execute_native_tool(
     # 18. read_url_content
     if tool_name == "read_url_content":
         url = str(args.get("Url") or "")
-        req = urllib.request.Request(url, headers={"User-Agent": "AiLabs-Agent/1.0"})
-        with urllib.request.urlopen(req, timeout=10) as resp:
-            raw_html = resp.read().decode("utf-8", errors="ignore")
-        cleaned = re.sub(r"<(script|style).*?>.*?</\1>", "", raw_html, flags=re.DOTALL | re.IGNORECASE)
-        cleaned = re.sub(r"<[^>]+>", " ", cleaned)
-        cleaned = html.unescape(re.sub(r"\s+", " ", cleaned)).strip()
-        return cleaned[:16000]
+        fetched = fetch_url_text(url, max_chars=16000)
+        return fetched["content"] if fetched.get("ok") else json.dumps(fetched, indent=2)
 
     # 19. search_web
     if tool_name == "search_web":
         q = str(args.get("query") or "")
         dom = str(args.get("domain") or "")
-        full_q = f"site:{dom} {q}".strip() if dom else q
-        ddg_url = f"https://html.duckduckgo.com/html/?q={urllib.parse.quote(full_q)}"
-        try:
-            req = urllib.request.Request(ddg_url, headers={"User-Agent": "Mozilla/5.0 AiLabsSearch/1.0"})
-            with urllib.request.urlopen(req, timeout=8) as resp:
-                page = resp.read().decode("utf-8", errors="ignore")
-            titles = re.findall(r'class="result__a"[^>]*>(.*?)</a>', page, flags=re.DOTALL)
-            snippets = re.findall(r'class="result__snippet"[^>]*>(.*?)</a>|class="result__snippet"[^>]*>(.*?)</div>', page, flags=re.DOTALL)
-            hits = []
-            for idx, t in enumerate(titles[:5]):
-                clean_t = html.unescape(re.sub(r"<[^>]+>", "", t)).strip()
-                raw_s = (snippets[idx][0] or snippets[idx][1]) if idx < len(snippets) else ""
-                clean_s = html.unescape(re.sub(r"<[^>]+>", "", raw_s)).strip()
-                hits.append({"title": clean_t, "snippet": clean_s})
-            return json.dumps({"query": full_q, "results": hits}, indent=2)
-        except Exception as exc:
-            return json.dumps({"query": full_q, "note": f"Offline/restricted network ({exc})", "results": []}, indent=2)
+        return json.dumps(live_web_search(q, domain=dom, max_results=5), indent=2)
 
     # 20-22. Lazy MCP Tools (`call_mcp_tool`, `list_resources`, `read_resource`)
     if tool_name == "call_mcp_tool":
@@ -1245,3 +1226,201 @@ def mark_subagent_finished(sub_cid: str, state: str = "idle", detail: str = "") 
         if sub_cid in _ACTIVE_SUBAGENTS:
             _ACTIVE_SUBAGENTS[sub_cid]["state"] = state
             _ACTIVE_SUBAGENTS[sub_cid]["stateDetail"] = detail
+
+
+# ============================================================================
+# LIVE INTERNET ACCESS ENGINE (BRAVE WEB + GOOGLE NEWS RSS + BING RSS + WIKI)
+# ============================================================================
+_BROWSER_UA = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"
+)
+_BOT_UA = "AiLabs/1.0 (+https://github.com/Sockshare/ailabs)"
+
+
+def fetch_url_text(url: str, max_chars: int = 8000, timeout_sec: float = 10.0) -> Dict[str, Any]:
+    """Fetch a public web page over HTTP/HTTPS and return clean readable text."""
+    clean_url = (url or "").strip()
+    if not clean_url.startswith(("http://", "https://")):
+        return {"ok": False, "url": clean_url, "error": "URL must start with http:// or https://", "content": ""}
+    try:
+        req = urllib.request.Request(
+            clean_url,
+            headers={"User-Agent": _BROWSER_UA, "Accept-Language": "en-US,en;q=0.9"},
+        )
+        with urllib.request.urlopen(req, timeout=timeout_sec) as resp:
+            raw_html = resp.read().decode("utf-8", errors="ignore")
+        title_m = re.search(r"<title[^>]*>(.*?)</title>", raw_html, flags=re.DOTALL | re.IGNORECASE)
+        title = html.unescape(re.sub(r"\s+", " ", title_m.group(1))).strip() if title_m else clean_url
+        cleaned = re.sub(r"<(script|style|noscript|svg).*?>.*?</\1>", " ", raw_html, flags=re.DOTALL | re.IGNORECASE)
+        cleaned = re.sub(r"<[^>]+>", " ", cleaned)
+        cleaned = html.unescape(re.sub(r"\s+", " ", cleaned)).strip()
+        return {"ok": True, "url": clean_url, "title": title[:160], "content": cleaned[:max_chars]}
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "url": clean_url, "error": str(exc), "content": ""}
+
+
+def _search_brave_web(full_q: str, max_results: int = 5) -> List[Dict[str, str]]:
+    url = f"https://search.brave.com/search?q={urllib.parse.quote_plus(full_q)}&source=web"
+    req = urllib.request.Request(url, headers={"User-Agent": _BROWSER_UA, "Accept-Language": "en-US,en;q=0.9"})
+    with urllib.request.urlopen(req, timeout=8) as resp:
+        page = resp.read().decode("utf-8", errors="ignore")
+
+    blocks = re.findall(r'data-type="web".*?(?=data-type="web"|</main>)', page, flags=re.DOTALL)
+    hits: List[Dict[str, str]] = []
+    seen_titles: set = set()
+    for b in blocks:
+        title_m = re.search(r'class="[^"]*search-snippet-title[^"]*"[^>]*>(.*?)</div>', b, flags=re.DOTALL)
+        if not title_m:
+            title_m = re.search(r'class="[^"]*title[^"]*"[^>]*>(.*?)</div>', b, flags=re.DOTALL)
+        if not title_m:
+            continue
+        title = html.unescape(re.sub(r"<[^>]+>", "", title_m.group(1))).strip()
+        if not title or title.lower() in seen_titles:
+            continue
+
+        cite_m = re.search(r'<cite[^>]*class="[^"]*snippet-url[^"]*"[^>]*>(.*?)</cite>', b, flags=re.DOTALL)
+        res_url = ""
+        if cite_m:
+            cite_txt = html.unescape(re.sub(r"<[^>]+>", "", cite_m.group(1)))
+            cite_txt = re.sub(r"\s*›\s*", "/", cite_txt).strip()
+            cite_txt = re.sub(r"\s+", "", cite_txt)
+            if cite_txt.startswith(("http://", "https://")):
+                res_url = cite_txt
+            elif cite_txt:
+                res_url = "https://" + cite_txt.lstrip("/")
+        if not res_url:
+            href_m = re.search(r'<a[^>]+href="(https?://[^"]+)"', b)
+            if href_m:
+                res_url = href_m.group(1)
+
+        desc_m = re.search(r'class="[^"]*content desktop-default-regular[^"]*"[^>]*>(.*?)</div>', b, flags=re.DOTALL)
+        if not desc_m:
+            desc_m = re.search(r'class="[^"]*generic-snippet[^"]*"[^>]*>(.*?)</div>', b, flags=re.DOTALL)
+        snippet = ""
+        if desc_m:
+            snippet = html.unescape(re.sub(r"<[^>]+>", " ", desc_m.group(1)))
+            snippet = re.sub(r"\s+", " ", snippet).strip()
+
+        seen_titles.add(title.lower())
+        hits.append({"title": title[:180], "url": res_url, "snippet": snippet[:340], "source": "brave"})
+        if len(hits) >= max_results:
+            break
+    return hits
+
+
+def _search_google_news_rss(full_q: str, max_results: int = 3) -> List[Dict[str, str]]:
+    url = f"https://news.google.com/rss/search?q={urllib.parse.quote_plus(full_q)}&hl=en-US&gl=US&ceid=US:en"
+    req = urllib.request.Request(url, headers={"User-Agent": _BOT_UA})
+    with urllib.request.urlopen(req, timeout=8) as resp:
+        root = ET.fromstring(resp.read())
+    hits: List[Dict[str, str]] = []
+    for item in root.findall(".//item")[:max_results]:
+        title = (item.findtext("title") or "").strip()
+        link = (item.findtext("link") or "").strip()
+        pub = (item.findtext("pubDate") or "").strip()
+        if title:
+            hits.append({"title": title[:180], "url": link, "snippet": f"Published: {pub}" if pub else "", "source": "google_news"})
+    return hits
+
+
+def _search_bing_rss(full_q: str, max_results: int = 5) -> List[Dict[str, str]]:
+    url = f"https://www.bing.com/search?q={urllib.parse.quote_plus(full_q)}&format=rss"
+    req = urllib.request.Request(url, headers={"User-Agent": _BROWSER_UA})
+    with urllib.request.urlopen(req, timeout=8) as resp:
+        root = ET.fromstring(resp.read())
+    hits: List[Dict[str, str]] = []
+    for item in root.findall(".//item")[:max_results]:
+        title = (item.findtext("title") or "").strip()
+        link = (item.findtext("link") or "").strip()
+        desc = (item.findtext("description") or "").strip()
+        if title:
+            hits.append({"title": title[:180], "url": link, "snippet": desc[:320], "source": "bing_rss"})
+    return hits
+
+
+def _search_wikipedia_api(full_q: str, max_results: int = 3) -> List[Dict[str, str]]:
+    url = f"https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch={urllib.parse.quote_plus(full_q)}&utf8=&format=json&srlimit={max_results}"
+    req = urllib.request.Request(url, headers={"User-Agent": _BOT_UA})
+    with urllib.request.urlopen(req, timeout=8) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+    hits: List[Dict[str, str]] = []
+    for row in (data.get("query") or {}).get("search") or []:
+        title = str(row.get("title") or "").strip()
+        snip = html.unescape(re.sub(r"<[^>]+>", "", str(row.get("snippet") or ""))).strip()
+        if title:
+            wiki_url = f"https://en.wikipedia.org/wiki/{urllib.parse.quote(title.replace(' ', '_'))}"
+            hits.append({"title": title, "url": wiki_url, "snippet": snip[:320], "source": "wikipedia"})
+    return hits
+
+
+def live_web_search(query: str, domain: str = "", max_results: int = 5) -> Dict[str, Any]:
+    """Perform live internet search across Brave Web, Google News RSS, Bing RSS, and Wikipedia."""
+    q = (query or "").strip()
+    dom = (domain or "").strip()
+    full_q = f"site:{dom} {q}".strip() if dom else q
+    now_local = datetime.now().astimezone()
+    now_utc = datetime.now(timezone.utc)
+
+    results: List[Dict[str, str]] = []
+    errors: List[str] = []
+    engines_used: List[str] = []
+
+    if full_q:
+        try:
+            brave_hits = _search_brave_web(full_q, max_results=max_results)
+            if brave_hits:
+                results.extend(brave_hits)
+                engines_used.append("brave")
+        except Exception as exc:  # noqa: BLE001
+            errors.append(f"brave: {exc}")
+
+        wants_news = any(k in full_q.lower() for k in ("news", "today", "latest", "recent", "headline", "2026", "weather", "score", "stock", "price"))
+        if wants_news or len(results) < 3:
+            try:
+                news_hits = _search_google_news_rss(full_q, max_results=2 if results else max_results)
+                if news_hits:
+                    results.extend(news_hits)
+                    engines_used.append("google_news")
+            except Exception as exc:  # noqa: BLE001
+                errors.append(f"google_news: {exc}")
+
+        if len(results) < 3:
+            try:
+                bing_hits = _search_bing_rss(full_q, max_results=max_results)
+                if bing_hits:
+                    results.extend(bing_hits)
+                    engines_used.append("bing_rss")
+            except Exception as exc:  # noqa: BLE001
+                errors.append(f"bing_rss: {exc}")
+
+        if len(results) < 2:
+            try:
+                wiki_hits = _search_wikipedia_api(full_q, max_results=3)
+                if wiki_hits:
+                    results.extend(wiki_hits)
+                    engines_used.append("wikipedia")
+            except Exception as exc:  # noqa: BLE001
+                errors.append(f"wikipedia: {exc}")
+
+    # Deduplicate by normalized title
+    deduped: List[Dict[str, str]] = []
+    seen: set = set()
+    for r in results:
+        key = r.get("title", "").lower()
+        if key and key not in seen:
+            seen.add(key)
+            deduped.append(r)
+        if len(deduped) >= max_results:
+            break
+
+    return {
+        "query": full_q,
+        "current_date": now_local.strftime("%A, %B %d, %Y"),
+        "current_time_local": now_local.strftime("%I:%M %p %Z"),
+        "retrieved_at_utc": now_utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "engines_used": engines_used,
+        "results": deduped,
+        "errors": errors if not deduped else [],
+    }
+

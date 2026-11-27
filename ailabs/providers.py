@@ -16,6 +16,7 @@ import re
 import urllib.error
 import urllib.request
 import uuid
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -340,17 +341,46 @@ def _compact_tool_schema_for_small_ollama(tool_def: Dict[str, Any]) -> Dict[str,
     }
 
 
-def _extract_clean_user_text(raw_content: str) -> str:
-    """Strip <USER_REQUEST>/<ADDITIONAL_METADATA> wrappers so metadata never falsely triggers tools."""
+def _extract_clean_user_text(raw_content: str, include_web_results: bool = False) -> str:
+    """Strip <USER_REQUEST>/<ADDITIONAL_METADATA> wrappers while optionally keeping live internet results."""
     m = re.search(r"<USER_REQUEST>\s*(.*?)\s*</USER_REQUEST>", raw_content, flags=re.DOTALL)
-    return (m.group(1) if m else raw_content).strip()
+    req_txt = (m.group(1) if m else raw_content).strip()
+    if include_web_results:
+        wm = re.search(r"<LIVE_INTERNET_SEARCH_RESULTS>.*?</LIVE_INTERNET_SEARCH_RESULTS>", raw_content, flags=re.DOTALL)
+        if wm:
+            return f"{req_txt}\n\n{wm.group(0)}"
+    return req_txt
 
 
-def _compact_system_prompt_for_small_ollama(system_prompt: str, has_tools: bool = True) -> str:
-    """Keep system prompt ultra-concise for <14B local CPU models to prevent slow CPU prefill."""
+def _live_datetime_line() -> str:
+    now_local = datetime.now().astimezone()
+    now_utc = datetime.now(timezone.utc)
+    return (
+        f"Current date and time: {now_local.strftime('%A, %B %d, %Y')} "
+        f"({now_local.strftime('%I:%M %p %Z')} / {now_utc.strftime('%Y-%m-%d %H:%M UTC')})."
+    )
+
+
+def _compact_system_prompt_for_small_ollama(
+    system_prompt: str,
+    has_tools: bool = True,
+    has_web_context: bool = False,
+) -> str:
+    """Keep system prompt ultra-concise for <14B local CPU models while always providing live date/time."""
+    dt_line = _live_datetime_line()
+    if has_web_context and not has_tools:
+        return (
+            "You are AiLabs, an agentic AI coding assistant with live Internet Access enabled.\n"
+            f"{dt_line}\n"
+            "Answer the user's question directly and accurately using the provided "
+            "<LIVE_INTERNET_SEARCH_RESULTS> and current date/time. Cite sources as clickable markdown links [Title](URL)."
+        )
     if not has_tools:
-        return "You are AiLabs, an agentic AI coding assistant. Answer concisely and helpfully."
-    lines = []
+        return (
+            "You are AiLabs, an agentic AI coding assistant. Answer concisely and helpfully.\n"
+            f"{dt_line}"
+        )
+    lines = [dt_line]
     keep_tags = ("Workspace:", "Artifact Directory Path:")
     for raw in system_prompt.splitlines():
         s = raw.strip()
@@ -360,7 +390,7 @@ def _compact_system_prompt_for_small_ollama(system_prompt: str, has_tools: bool 
         "You are AiLabs, an agentic AI coding assistant. Use tools directly with exact parameter names "
         "and answer concisely with markdown file:// links."
     )
-    return header + ("\n" + "\n".join(lines[:6]) if lines else "")
+    return header + "\n" + "\n".join(lines[:7])
 
 
 def _select_ollama_tools_for_turn(
@@ -370,29 +400,32 @@ def _select_ollama_tools_for_turn(
 ) -> List[Dict[str, Any]]:
     """For 24B+ GPU Ollama models, expose all 22 tools simultaneously.
     For compact <14B local CPU models (3B/7B):
-      - Purely conversational prompts (e.g. 'Hello world', general Q&A) receive 0 tool schemas so
+      - Purely conversational prompts OR pre-grounded Internet Access turns receive 0 tool schemas so
         CPU prefill finishes in a few seconds instead of burning minutes on unused JSON schemas.
       - Actionable workspace/code/tool prompts receive only the compact, intent-matched tool subset.
     """
     if _is_large_ollama_model(resolved_model):
         return tool_defs
 
-    # Identify the latest user message cleanly (ignoring <ADDITIONAL_METADATA>)
-    user_msgs = [_extract_clean_user_text(str(m.get("content") or "")) for m in messages if m.get("role") == "user"]
-    latest_user = (user_msgs[-1] if user_msgs else "").lower()
+    raw_user_msgs = [str(m.get("content") or "") for m in messages if m.get("role") == "user"]
+    latest_raw = raw_user_msgs[-1] if raw_user_msgs else ""
+    latest_user = _extract_clean_user_text(latest_raw, include_web_results=False).lower()
+    has_prefetched_web = "<LIVE_INTERNET_SEARCH_RESULTS>" in latest_raw
     has_recent_tool_turn = bool(messages and messages[-1].get("role") == "tool")
 
-    # Detect specific tool intents from the user's request
+    # Detect specific workspace/code tool intents from the user's request
     keep: set = set()
     if any(k in latest_user for k in ("list_dir", "list ", "ls ", "directory", "folder", "files in", "what files", "show files", "workspace", "repo", "project")):
         keep.update({"list_dir", "view_file"})
-    if any(k in latest_user for k in ("view_file", "read ", "open ", "inspect", "show me", "cat ", "skill", "line ", ".py", ".js", ".html", ".css", ".json", ".md", ".sh", "/")):
+    if any(k in latest_user for k in ("view_file", "read ", "open ", "inspect", "show me", "cat ", "skill", "line ", ".py", ".js", ".html", ".css", ".json", ".md", ".sh")):
         keep.update({"view_file", "list_dir"})
-    if any(k in latest_user for k in ("find_by_name", "grep", "search ", "locate ", "where is", "find all", "find file")):
+    if not has_prefetched_web and "/" in latest_user and not ("http://" in latest_user or "https://" in latest_user):
+        keep.update({"view_file", "list_dir"})
+    if any(k in latest_user for k in ("find_by_name", "grep", "locate ", "where is", "find all", "find file")):
         keep.update({"find_by_name", "grep_search", "view_file"})
     if any(k in latest_user for k in ("write_to_file", "replace_file", "edit ", "create ", "modify ", "fix ", "refactor", "update ", "save ", "artifact", "patch", "implement", "build ")):
         keep.update({"view_file", "replace_file_content", "write_to_file"})
-    if any(k in latest_user for k in ("run_command", "run ", "execute ", "command", "bash", "shell", "terminal", "test", "pytest", "unittest", "git ", "npm ", "python3 ", "curl ")):
+    if any(k in latest_user for k in ("run_command", "run ", "execute ", "command", "bash", "shell", "terminal", "pytest", "unittest", "git ", "npm ", "python3 ", "curl ")) or re.search(r"\btests?\b", latest_user):
         keep.update({"run_command", "manage_task"})
     if any(k in latest_user for k in ("subagent", "parallel", "teamwork", "researcher", "delegate", "/teamwork")):
         keep.update({"define_subagent", "invoke_subagent", "manage_subagents", "send_message"})
@@ -400,7 +433,7 @@ def _select_ollama_tools_for_turn(
         keep.update({"schedule", "manage_task"})
     if any(k in latest_user for k in ("generate_image", "image", "mockup", "icon", "logo", "svg", "diagram")):
         keep.add("generate_image")
-    if any(k in latest_user for k in ("read_url", "http://", "https://", "website", "web search", "browse", "/browser")):
+    if not has_prefetched_web and any(k in latest_user for k in ("read_url", "http://", "https://", "website", "web search", "browse", "/browser")):
         keep.update({"read_url_content", "search_web"})
     if any(k in latest_user for k in ("mcp", "resource")):
         keep.update({"call_mcp_tool", "list_resources", "read_resource"})
@@ -410,7 +443,7 @@ def _select_ollama_tools_for_turn(
         keep.update({"list_dir", "view_file", "grep_search", "write_to_file"})
 
     # If we are immediately following a tool result in a ReAct loop, keep only the tools already used
-    if has_recent_tool_turn and not keep:
+    if has_recent_tool_turn and not keep and not has_prefetched_web:
         for m in messages[-4:]:
             if m.get("role") == "tool" and m.get("name"):
                 keep.add(m["name"])
@@ -457,16 +490,23 @@ def call_provider_chat(
         base_url = _ACTIVE_SETTINGS["ollama_base_url"].rstrip("/")
         selected_tools = _select_ollama_tools_for_turn(tool_defs, messages, resolved_model) if tool_defs else []
         is_large = _is_large_ollama_model(resolved_model)
-        eff_sys = system_prompt if is_large else _compact_system_prompt_for_small_ollama(system_prompt, has_tools=bool(selected_tools))
+        has_web_ctx = any("<LIVE_INTERNET_SEARCH_RESULTS>" in str(m.get("content") or "") for m in messages[-3:])
+        eff_sys = (
+            system_prompt
+            if is_large
+            else _compact_system_prompt_for_small_ollama(system_prompt, has_tools=bool(selected_tools), has_web_context=has_web_ctx)
+        )
         ollama_msgs: List[Dict[str, Any]] = [{"role": "system", "content": eff_sys}]
         src_messages = messages if (is_large or selected_tools) else messages[-8:]
-        for m in src_messages:
+        last_user_idx = max((i for i, mm in enumerate(src_messages) if mm.get("role") == "user"), default=-1)
+        for idx, m in enumerate(src_messages):
             role = m["role"]
             if not is_large and not selected_tools:
                 if role == "tool":
                     continue
                 if role == "user":
-                    ollama_msgs.append({"role": "user", "content": _extract_clean_user_text(str(m.get("content") or ""))})
+                    keep_web = (idx == last_user_idx)
+                    ollama_msgs.append({"role": "user", "content": _extract_clean_user_text(str(m.get("content") or ""), include_web_results=keep_web)})
                 elif role == "assistant":
                     txt = str(m.get("content") or "").strip()
                     if txt and "Model Connection Notice" not in txt:
@@ -474,7 +514,8 @@ def call_provider_chat(
                 continue
 
             if role == "user" and not is_large:
-                ollama_msgs.append({"role": "user", "content": _extract_clean_user_text(str(m.get("content") or ""))})
+                keep_web = (idx == last_user_idx)
+                ollama_msgs.append({"role": "user", "content": _extract_clean_user_text(str(m.get("content") or ""), include_web_results=keep_web)})
             elif role == "assistant" and m.get("tool_calls"):
                 tc_formatted = [
                     {"function": {"name": tc["name"], "arguments": tc.get("arguments") or {}}}

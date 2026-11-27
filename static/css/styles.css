@@ -180,6 +180,28 @@ body {
 }
 .chip:hover { background: var(--accent); color: #fff; }
 
+.btn-internet {
+  background: #1e293b;
+  color: #cbd5e1;
+  border: 1px solid #475569;
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 0.73rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.btn-internet:hover {
+  border-color: #38bdf8;
+  color: #f8fafc;
+}
+.btn-internet.active {
+  background: rgba(16, 185, 129, 0.22);
+  color: #6ee7b7;
+  border-color: #10b981;
+  box-shadow: 0 0 10px rgba(16, 185, 129, 0.28);
+}
+
 .composer-row { display: flex; gap: 8px; }
 .btn-send { min-width: 88px; }
 

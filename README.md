@@ -39,9 +39,10 @@ Teams and organizations share workflows by committing customizations into `.aila
 
 ---
 
-## 3. Native Agent Tool Suite (21 Tools)
+## 3. Native Agent Tool Suite (22 Tools) & Live Internet Access
 
-- **Code & Filesystem:** `view_file` (1-indexed slices), `write_to_file` (`Overwrite` + `ArtifactMetadata`), `replace_file_content` (exact + fuzzy fallback for local Ollama models), `multi_replace_file_content`, `list_dir`, `find_by_name`, `grep_search`
+- **🌐 One-Click Live Internet Access (`🌐 Internet Access: ON/OFF`):** Toggle live web search directly in the chat composer (or prefix `/browser`) so even 100% local **Ollama** models (`qwen2.5-coder:7b`, `llama3.2:3b`, etc.) automatically search the live web (Brave Web Search + Google News RSS + Bing RSS + Wikipedia fallback), read any pasted `https://` URLs, inspect exact current date/time, and cite clickable sources.
+- **Code & Filesystem:** `view_file` (1-indexed slices + binary media), `write_to_file` (`Overwrite` + `ArtifactMetadata`), `replace_file_content` (exact + fuzzy fallback + Python AST check), `multi_replace_file_content`, `list_dir`, `find_by_name`, `grep_search`
 - **Async Terminal & Tasks:** `run_command` (`WaitMsBeforeAsync`, `RunPersistent` shared environment variables, automatic backgrounding + reactive inbox wakeup), `manage_task` (`list`, `status`, `send_input`, `kill`)
 - **Multi-Agent Subagents:** `define_subagent`, `invoke_subagent` (`self`, `research`, custom; `Workspace` = `inherit` / `branch` / `share` via `git worktree`), `manage_subagents`, `send_message`
 - **Scheduling, Modals & Web:** `schedule` (one-shot `DurationSeconds` + `TimerCondition` & recurring `CronExpression`), `ask_question`, `ask_permission`, `read_url_content`, `search_web`

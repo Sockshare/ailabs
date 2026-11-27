@@ -101,7 +101,10 @@
 
       <div class="composer-area">
         <div class="slash-bar">
-          <span class="muted-xs">Slash:</span>
+          <button id="btn-toggle-internet" type="button" class="btn-internet" title="Toggle Live Internet Access — searches the web for every prompt so local Ollama &amp; cloud models answer with live, cited information">
+            🌐 Internet Access: OFF
+          </button>
+          <span class="muted-xs" style="margin-left:4px;">Slash:</span>
           <button type="button" class="chip slash-chip" data-cmd="/plan ">/plan</button>
           <button type="button" class="chip slash-chip" data-cmd="/goal ">/goal</button>
           <button type="button" class="chip slash-chip" data-cmd="/grill-me ">/grill-me</button>
@@ -109,9 +112,10 @@
           <button type="button" class="chip slash-chip" data-cmd="/teamwork-preview ">/teamwork-preview</button>
           <button type="button" class="chip slash-chip" data-cmd="/learn ">/learn</button>
           <button type="button" class="chip slash-chip" data-cmd="/schedule ">/schedule</button>
+          <button type="button" class="chip slash-chip" data-cmd="/browser ">/browser</button>
         </div>
         <div class="composer-row">
-          <textarea id="chat-input" class="chat-textarea" rows="3" placeholder="Ask AiLabs to inspect files, edit code, run tests, invoke subagents, or use a SKILL.md..."></textarea>
+          <textarea id="chat-input" class="chat-textarea" rows="3" placeholder="Ask AiLabs anything (toggle 🌐 Internet Access for live web search, or ask to inspect files, edit code, run tests, or invoke subagents)..."></textarea>
           <button id="btn-send-chat" type="button" class="btn btn-primary btn-send">▶ Send</button>
         </div>
         <div id="active-context-bar" class="muted-xs" style="margin-top:5px;">
