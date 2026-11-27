@@ -1,5 +1,5 @@
 /**
- * AiLabs — 3-Pane Multi-Provider Agentic Coding IDE Frontend
+ * AiLabs — Multi-Provider Agentic Coding IDE Frontend (Spacious 5-Tab Layout)
  * Providers: Local Ollama, Google Gemini API, Anthropic Claude API, OpenAI API
  */
 
@@ -10,13 +10,10 @@ let activeOpenFile = "";
 let activeCursorLine = 1;
 let modelHouse = null;
 let internetAccessEnabled = localStorage.getItem("ailabs_internet_access") === "1";
-
-function updateInternetToggleUI() {
-  const btn = document.getElementById("btn-toggle-internet");
-  if (!btn) return;
-  btn.classList.toggle("active", internetAccessEnabled);
-  btn.textContent = internetAccessEnabled ? "🌐 Internet Access: ON" : "🌐 Internet Access: OFF";
-}
+let activeMainTab = "chat";
+let activeCustFilterScope = "all";
+let selectedPreviewSkill = null;
+let allCustomizationsCache = null;
 
 function esc(s) {
   return String(s ?? "")
@@ -26,9 +23,22 @@ function esc(s) {
     .replace(/"/g, "&quot;");
 }
 
+function updateInternetToggleUI() {
+  const btn = document.getElementById("btn-toggle-internet");
+  if (!btn) return;
+  btn.classList.toggle("active", internetAccessEnabled);
+  btn.textContent = internetAccessEnabled ? "🌐 Internet Access: ON" : "🌐 Internet Access: OFF";
+}
+
+function switchMainTab(tabId) {
+  activeMainTab = tabId;
+  document.querySelectorAll(".mtab").forEach((b) => b.classList.toggle("active", b.dataset.mtab === tabId));
+  document.querySelectorAll(".mpane").forEach((p) => p.classList.toggle("active", p.id === `mpane-${tabId}`));
+}
+
+// Legacy alias kept for compatibility
 function switchRightTab(tabId) {
-  document.querySelectorAll(".rtab").forEach((b) => b.classList.toggle("active", b.dataset.rtab === tabId));
-  document.querySelectorAll(".rpane").forEach((p) => p.classList.toggle("active", p.id === `rpane-${tabId}`));
+  switchMainTab(tabId === "runtime" ? "artifacts" : tabId);
 }
 
 // ============================================================================
@@ -47,7 +57,7 @@ async function loadModelHouse() {
   document.getElementById("mh-ollama-url").value = ol.endpoint || "http://127.0.0.1:11434";
   document.getElementById("mh-ollama-status").innerHTML = ol.connected
     ? `✓ Connected — Installed models: <code>${(ol.models || []).map(esc).join(", ")}</code>`
-    : `Ollama offline at ${esc(ol.endpoint || ":11434")} — start <code>ollama serve</code> or use Gemini / Claude / OpenAI below.`;
+    : `Ollama offline at ${esc(ol.endpoint || ":11434")} — start <code>ollama serve</code> or use Gemini / Claude / OpenAI on the right.`;
 
   syncTierInputsForProvider(provSel.value);
 }
@@ -97,20 +107,23 @@ async function saveModelHouse() {
     body: JSON.stringify(payload)
   });
   if (resp.ok) {
-    modelHouse = await resp.json();
-    populateTopModelDropdown(activeProv);
     document.getElementById("mh-google-key").value = "";
     document.getElementById("mh-claude-key").value = "";
     document.getElementById("mh-openai-key").value = "";
     await loadModelHouse();
+    const fb = document.getElementById("mh-save-feedback");
+    if (fb) {
+      fb.textContent = "✓ Model House settings saved.";
+      fb.style.color = "#6ee7b7";
+    }
   }
 }
 
 // ============================================================================
-// 2. WORKSPACE FILE TREE, CODE EDITOR & 6-PART CUSTOMIZATIONS
+// 2. WORKSPACE EXPLORER, CODE EDITOR & FULL-SCREEN CUSTOMIZATIONS BROWSER
 // ============================================================================
-async function loadWorkspaceTree(path = "") {
-  const q = path ? `?path=${encodeURIComponent(path)}` : "";
+async function loadWorkspaceTree(pathOverride = "") {
+  const q = pathOverride ? `?path=${encodeURIComponent(pathOverride)}` : "";
   const resp = await fetch(`/api/workspace/tree${q}`);
   if (!resp.ok) return;
   const data = await resp.json();
@@ -118,27 +131,31 @@ async function loadWorkspaceTree(path = "") {
   browseParentPath = data.parent_path;
   document.getElementById("ws-path-input").value = activeWorkspace;
 
-  const treeEl = document.getElementById("ws-file-tree");
-  treeEl.innerHTML = (data.entries || [])
-    .map((e) => {
-      if (e.type === "directory") {
-        return `<div class="list-row ws-dir" data-path="${esc(e.path)}"><span>📁 ${esc(e.name)}</span></div>`;
-      }
-      return `<div class="list-row ws-file" data-path="${esc(e.path)}"><span>📄 ${esc(e.name)}</span><span class="muted-xs">${e.size_bytes}B</span></div>`;
-    })
+  const tree = document.getElementById("ws-file-tree");
+  tree.innerHTML = (data.entries || [])
+    .map(
+      (e) => `
+      <div class="list-row" data-path="${esc(e.path)}" data-dir="${e.is_dir ? "1" : "0"}">
+        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${e.is_dir ? "📁" : "📄"} ${esc(e.name)}</span>
+        <span class="muted-xs">${e.is_dir ? "dir" : `${e.size_bytes}B`}</span>
+      </div>`
+    )
     .join("");
 
-  treeEl.querySelectorAll(".ws-dir").forEach((el) => {
-    el.addEventListener("click", () => loadWorkspaceTree(el.dataset.path));
-  });
-  treeEl.querySelectorAll(".ws-file").forEach((el) => {
-    el.addEventListener("click", () => openFileInEditor(el.dataset.path));
+  tree.querySelectorAll(".list-row").forEach((row) => {
+    row.addEventListener("click", () => {
+      if (row.dataset.dir === "1") {
+        loadWorkspaceTree(row.dataset.path);
+      } else {
+        openFileInEditor(row.dataset.path);
+      }
+    });
   });
 
   await loadCustomizations();
 }
 
-async function openFileInEditor(filePath) {
+async function openFileInEditor(filePath, switchToEditorTab = false) {
   const resp = await fetch(`/api/workspace/file?path=${encodeURIComponent(filePath)}`);
   if (!resp.ok) return;
   const data = await resp.json();
@@ -147,17 +164,119 @@ async function openFileInEditor(filePath) {
   document.getElementById("editor-filepath").textContent = data.path;
   document.getElementById("code-editor").value = data.content;
   updateContextMetadataBar();
-  switchRightTab("editor");
-  await loadCustomizations();
+  if (switchToEditorTab) {
+    switchMainTab("editor");
+  }
 }
 
 function updateContextMetadataBar() {
   const bar = document.getElementById("active-context-bar");
+  if (!bar) return;
   if (!activeOpenFile) {
-    bar.textContent = "Context Metadata: No file open in editor.";
+    bar.textContent = "No file attached (open a file in Workspace & Editor to attach line context).";
   } else {
-    bar.innerHTML = `Context Metadata attached to turn: <code>${esc(activeOpenFile)}</code> (cursor line <strong>${activeCursorLine}</strong>)`;
+    bar.innerHTML = `Attached context: <code>${esc(activeOpenFile)}</code> (line <strong>${activeCursorLine}</strong>)`;
   }
+}
+
+async function inspectCustomizationCard(item) {
+  selectedPreviewSkill = item;
+  document.getElementById("skill-preview-title").textContent = `${item.icon} ${item.name} (${item.scope})`;
+  document.getElementById("skill-preview-path").textContent = item.path || "(built-in)";
+  const bodyEl = document.getElementById("skill-preview-body");
+  const useBtn = document.getElementById("btn-use-skill-in-chat");
+  const editBtn = document.getElementById("btn-edit-skill-in-editor");
+
+  useBtn.style.display = item.kind === "skill" ? "inline-flex" : "none";
+  editBtn.style.display = item.path ? "inline-flex" : "none";
+
+  if (!item.path) {
+    bodyEl.textContent = item.description || "No file path associated.";
+    return;
+  }
+  bodyEl.textContent = "Loading file...";
+  const resp = await fetch(`/api/workspace/file?path=${encodeURIComponent(item.path)}`);
+  if (resp.ok) {
+    const data = await resp.json();
+    bodyEl.textContent = data.content || "";
+  } else {
+    bodyEl.textContent = item.description || "Could not load file contents.";
+  }
+}
+
+function renderCustomizationsGrid() {
+  const c = allCustomizationsCache;
+  if (!c) return;
+  const box = document.getElementById("customizations-summary");
+  const needle = (document.getElementById("cust-filter")?.value || "").trim().toLowerCase();
+
+  const items = [
+    ...(c.skills || []).map((s) => ({
+      kind: "skill",
+      icon: "⚡",
+      name: s.name,
+      scope: s.scope,
+      path: s.path,
+      description: s.description || "Progressive-disclosure SKILL.md package."
+    })),
+    ...(c.rules || []).map((r) => ({
+      kind: "rule",
+      icon: "📏",
+      name: r.name,
+      scope: r.scope,
+      path: r.path,
+      description: r.description || `Trigger: ${r.trigger || "always_on"}`
+    })),
+    ...(c.agents || []).map((a) => ({
+      kind: "agent",
+      icon: "🕵️",
+      name: a.name,
+      scope: a.scope,
+      path: a.path || "",
+      description: a.description || "Specialized custom subagent."
+    }))
+  ];
+
+  const filtered = items.filter((it) => {
+    if (activeCustFilterScope !== "all") {
+      if (activeCustFilterScope === "skill" || activeCustFilterScope === "rule" || activeCustFilterScope === "agent") {
+        if (it.kind !== activeCustFilterScope) return false;
+      } else if (it.scope !== activeCustFilterScope) {
+        return false;
+      }
+    }
+    if (!needle) return true;
+    return `${it.name} ${it.scope} ${it.kind} ${it.description}`.toLowerCase().includes(needle);
+  });
+
+  if (filtered.length === 0) {
+    box.innerHTML = `<div class="muted-xs" style="padding:12px;">No matching skills, rules, or agents found for that filter.</div>`;
+    return;
+  }
+
+  box.innerHTML = filtered
+    .map(
+      (it, idx) => `
+      <div class="cust-card ${selectedPreviewSkill && selectedPreviewSkill.path === it.path && selectedPreviewSkill.name === it.name ? "selected" : ""}" data-cidx="${idx}">
+        <div class="cust-card-top">
+          <div class="cust-card-name">${it.icon} ${esc(it.name)}</div>
+          <span class="badge">${esc(it.scope)}</span>
+        </div>
+        <div class="cust-card-desc">${esc(it.description)}</div>
+      </div>`
+    )
+    .join("");
+
+  box.querySelectorAll(".cust-card").forEach((card) => {
+    card.addEventListener("click", () => {
+      const idx = parseInt(card.dataset.cidx, 10);
+      const item = filtered[idx];
+      if (!item) return;
+      box.querySelectorAll(".cust-card").forEach((el) => el.classList.remove("selected"));
+      card.classList.add("selected");
+      inspectCustomizationCard(item);
+    });
+  });
 }
 
 async function loadCustomizations() {
@@ -165,68 +284,23 @@ async function loadCustomizations() {
   const resp = await fetch(`/api/customizations${q}`);
   if (!resp.ok) return;
   const c = await resp.json();
-  const box = document.getElementById("customizations-summary");
+  allCustomizationsCache = c;
 
-  const skillItems = (c.skills || [])
-    .map(
-      (s) => `
-      <div class="list-row cust-open-file" data-path="${esc(s.path)}" data-search="${esc((s.name + " " + s.scope + " " + (s.description || "")).toLowerCase())}" title="${esc(s.description)}">
-        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">⚡ ${esc(s.name)}</span>
-        <span class="badge">${esc(s.scope)}</span>
-      </div>`
-    )
-    .join("");
+  const skillCount = (c.skills || []).length;
+  const badge = document.getElementById("nav-skills-badge");
+  if (badge) badge.textContent = String(skillCount);
 
-  const ruleItems = (c.rules || [])
-    .map(
-      (r) => `
-      <div class="list-row cust-open-file" data-path="${esc(r.path)}" data-search="${esc((r.name + " " + r.scope).toLowerCase())}">
-        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">📏 ${esc(r.name)}</span>
-        <span class="badge">${esc(r.scope)}</span>
-      </div>`
-    )
-    .join("");
-
-  const agentItems = (c.agents || [])
-    .map(
-      (a) => `
-      <div class="list-row cust-open-file" data-path="${esc(a.path || "")}" data-search="${esc((a.name + " " + a.scope).toLowerCase())}">
-        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">🕵️ ${esc(a.name)}</span>
-        <span class="badge">${esc(a.scope)}</span>
-      </div>`
-    )
-    .join("");
-
-  box.innerHTML = `
-    <div class="muted-xs" style="margin:4px 0;">
-      Active: <strong>${(c.skills || []).length}</strong> Skills &bull;
-      <strong>${(c.rules || []).length}</strong> Rules &bull;
-      <strong>${(c.agents || []).length}</strong> Agents &bull;
-      <strong>${(c.hooks || []).length}</strong> Hooks &bull;
-      <strong>${Object.keys(c.mcp_servers || {}).length}</strong> MCP
-    </div>
-    ${skillItems}
-    ${ruleItems}
-    ${agentItems}
-  `;
-
-  box.querySelectorAll(".cust-open-file").forEach((el) => {
-    if (el.dataset.path) {
-      el.addEventListener("click", () => openFileInEditor(el.dataset.path));
-    }
-  });
-
-  const filterInput = document.getElementById("cust-filter");
-  if (filterInput && !filterInput.dataset.bound) {
-    filterInput.dataset.bound = "1";
-    filterInput.addEventListener("input", () => {
-      const needle = filterInput.value.trim().toLowerCase();
-      document.querySelectorAll("#customizations-summary .cust-open-file").forEach((row) => {
-        const hay = row.dataset.search || "";
-        row.style.display = !needle || hay.includes(needle) ? "" : "none";
-      });
-    });
+  const sub = document.getElementById("skills-counts-subtitle");
+  if (sub) {
+    sub.innerHTML =
+      `Active: <strong>${skillCount}</strong> Skills &bull; ` +
+      `<strong>${(c.rules || []).length}</strong> Rules &bull; ` +
+      `<strong>${(c.agents || []).length}</strong> Subagents &bull; ` +
+      `<strong>${(c.hooks || []).length}</strong> Hooks &bull; ` +
+      `<strong>${Object.keys(c.mcp_servers || {}).length}</strong> MCP Servers`;
   }
+
+  renderCustomizationsGrid();
 }
 
 // ============================================================================
@@ -244,16 +318,17 @@ async function loadConversations(selectId = "") {
   }
 
   const listEl = document.getElementById("sessions-list");
-  listEl.innerHTML = convs
-    .slice(0, 20)
-    .map(
-      (c) => `
+  listEl.innerHTML =
+    convs
+      .slice(0, 30)
+      .map(
+        (c) => `
       <div class="list-row ${c.conversation_id === activeConversationId ? "active" : ""}" data-cid="${esc(c.conversation_id)}">
         <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(c.title || c.conversation_id.slice(0, 8))}</span>
         <span class="muted-xs">${esc(c.provider)}</span>
       </div>`
-    )
-    .join("");
+      )
+      .join("") || `<div class="muted-xs" style="padding:6px;">No sessions yet — start chatting!</div>`;
 
   listEl.querySelectorAll(".list-row").forEach((row) => {
     row.addEventListener("click", () => {
@@ -265,6 +340,8 @@ async function loadConversations(selectId = "") {
 
   if (activeConversationId) {
     await loadConversationDetail(activeConversationId);
+  } else {
+    renderChatTranscript([], {});
   }
 }
 
@@ -275,9 +352,16 @@ function renderRichMarkdown(md) {
   // Carousels: ````carousel ... <!-- slide --> ... ````
   html = html.replace(/````carousel\n([\s\S]*?)````/g, (_, inner) => {
     const slides = inner.split(/&lt;!--\s*slide\s*--&gt;/i);
-    return `<div class="tool-box"><strong>🎠 Carousel (${slides.length} slides)</strong>` +
-      slides.map((s, idx) => `<div style="border-top:1px solid #1e293b;padding-top:6px;margin-top:6px;"><span class="badge">Slide ${idx + 1}</span><div style="white-space:pre-wrap;margin-top:4px;">${s.trim()}</div></div>`).join("") +
-      `</div>`;
+    return (
+      `<div class="tool-box"><strong>🎠 Carousel (${slides.length} slides)</strong>` +
+      slides
+        .map(
+          (s, idx) =>
+            `<div style="border-top:1px solid #1e293b;padding-top:6px;margin-top:6px;"><span class="badge">Slide ${idx + 1}</span><div style="white-space:pre-wrap;margin-top:4px;">${s.trim()}</div></div>`
+        )
+        .join("") +
+      `</div>`
+    );
   });
 
   // Diff blocks: ```diff ... ```
@@ -311,7 +395,7 @@ function renderRichMarkdown(md) {
     return `<figure style="margin:8px 0;"><img src="/api/artifacts/media?path=${encodeURIComponent(p)}" alt="${cap}" style="max-width:100%;border-radius:8px;border:1px solid #334155;"/><figcaption class="muted-xs">${cap}</figcaption></figure>`;
   });
 
-  // Clickable file:// links with optional #L10-L20 line jump!
+  // Clickable file:// links -> opens Workspace & Editor tab!
   html = html.replace(/\[([^\]]+)\]\(file:\/\/([^)#]+)(?:#L(\d+)(?:-L?\d+)?)?\)/g, (_, label, fpath, lineNo) => {
     return `<a href="#" class="file-jump-link" data-path="${fpath}" data-line="${lineNo || 1}" style="color:#38bdf8;text-decoration:underline;">${label}</a>`;
   });
@@ -333,7 +417,7 @@ function bindFileJumpLinks(container) {
     a.addEventListener("click", async (e) => {
       e.preventDefault();
       const targetLine = parseInt(a.dataset.line || "1", 10) || 1;
-      await openFileInEditor(a.dataset.path);
+      await openFileInEditor(a.dataset.path, true);
       activeCursorLine = targetLine;
       updateContextMetadataBar();
     });
@@ -354,10 +438,10 @@ function renderChatTranscript(steps, meta) {
   if (!steps || steps.length === 0) {
     stream.innerHTML = `
       <div class="msg-card msg-agent">
-        <strong>Welcome to AiLabs Agentic IDE</strong>
-        <p class="muted-xs" style="margin-top:6px;">
-          Select <strong>Ollama</strong>, <strong>Google Gemini</strong>, <strong>Anthropic Claude</strong>, or <strong>OpenAI</strong> in the top bar.
-          Toggle <strong>🌐 Internet Access</strong> below to search the live web for any prompt (even with local Ollama models!), or ask AiLabs to inspect files, edit code, run tests, and invoke skills or subagents.
+        <strong style="font-size:1.02rem;">Welcome to AiLabs Agentic IDE</strong>
+        <p class="muted-xs" style="margin-top:8px;line-height:1.6;">
+          Use the clean top tabs to switch between <strong>💬 Chat &amp; Agent</strong>, <strong>🧩 Skills &amp; Rules</strong> (full-screen searchable catalog), <strong>📁 Workspace &amp; Editor</strong>, <strong>📄 Artifacts &amp; Runtime</strong>, and <strong>🏛️ Model House</strong>.<br/>
+          Toggle <strong>🌐 Internet Access</strong> below to search the live web for any prompt (including local Ollama models), or mention any installed skill by name.
         </p>
       </div>`;
     return;
@@ -387,9 +471,9 @@ function renderChatTranscript(steps, meta) {
           <details class="tool-box">
             <summary style="cursor:pointer;color:${isWebTool ? "#38bdf8" : "#6ee7b7"};">${icon} <strong>${esc(tr.name)}</strong> <span style="opacity:0.78;">${esc(shortArgs)}</span></summary>
             <div style="margin-top:6px;font-size:0.74rem;color:#94a3b8;">Arguments:</div>
-            <pre style="white-space:pre-wrap;margin:4px 0 8px;color:#93c5fd;max-height:120px;overflow:auto;">${esc(prettyArgs)}</pre>
+            <pre style="white-space:pre-wrap;margin:4px 0 8px;color:#93c5fd;max-height:140px;overflow:auto;">${esc(prettyArgs)}</pre>
             <div style="font-size:0.74rem;color:#94a3b8;">Output:</div>
-            <pre style="white-space:pre-wrap;margin-top:4px;color:#cbd5e1;max-height:220px;overflow:auto;">${esc(tr.output)}</pre>
+            <pre style="white-space:pre-wrap;margin-top:4px;color:#cbd5e1;max-height:240px;overflow:auto;">${esc(tr.output)}</pre>
           </details>`;
         })
         .join("");
@@ -413,9 +497,9 @@ function renderInteractiveModal(meta) {
         .map((o) => `<button type="button" class="btn btn-secondary btn-sm modal-ans-btn" data-ans="${esc(o)}">${esc(o)}</button>`)
         .join(" ");
       slot.innerHTML = `
-        <div class="drawer-box" style="margin:0 16px 8px;border-color:#6366f1;">
-          <strong style="font-size:0.82rem;">❓ ${esc(q.question)}</strong>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">${opts}</div>
+        <div class="drawer-box" style="margin:0 24px 8px;border-color:#6366f1;">
+          <strong style="font-size:0.86rem;">❓ ${esc(q.question)}</strong>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">${opts}</div>
         </div>`;
       slot.querySelectorAll(".modal-ans-btn").forEach((b) => {
         b.addEventListener("click", () => {
@@ -427,8 +511,8 @@ function renderInteractiveModal(meta) {
   } else if (meta && meta.pending_permission) {
     const p = meta.pending_permission;
     slot.innerHTML = `
-      <div class="drawer-box" style="margin:0 16px 8px;border-color:#f59e0b;">
-        <strong style="font-size:0.82rem;">🔐 Permission Requested: <code>${esc(p.action)}</code> on <code>${esc(p.target)}</code></strong>
+      <div class="drawer-box" style="margin:0 24px 8px;border-color:#f59e0b;">
+        <strong style="font-size:0.86rem;">🔐 Permission Requested: <code>${esc(p.action)}</code> on <code>${esc(p.target)}</code></strong>
         <div class="muted-xs" style="margin-top:4px;">${esc(p.reason || "")}</div>
         <div style="margin-top:8px;"><button id="btn-approve-perm" type="button" class="btn btn-primary btn-sm">✓ Approve Scoped Permission</button></div>
       </div>`;
@@ -483,7 +567,7 @@ function renderRuntimePane(subagents, tasks, transcript) {
   const mon = document.getElementById("runtime-monitor");
   const tv = document.getElementById("transcript-viewer");
   const subRows = subagents.map((s) => `<div class="list-row"><span>🕵️ ${esc(s.role)} (${esc(s.type)})</span><span class="badge">${esc(s.state)}</span></div>`);
-  const taskRows = tasks.map((t) => `<div class="list-row"><span>⚙️ ${esc(t.command.slice(0, 32))}</span><span class="badge">${esc(t.status)}</span></div>`);
+  const taskRows = tasks.map((t) => `<div class="list-row"><span>⚙️ ${esc(t.command.slice(0, 48))}</span><span class="badge">${esc(t.status)}</span></div>`);
   mon.innerHTML = [...subRows, ...taskRows].join("") || `<div class="muted-xs">No background subagents or tasks active.</div>`;
   tv.textContent = transcript.map((s) => JSON.stringify(s)).join("\n");
 }
@@ -525,8 +609,9 @@ async function sendChatTurn() {
     const res = await resp.json();
     activeConversationId = res.conversation_id || activeConversationId;
     await loadConversationDetail(activeConversationId);
+    await loadConversations(activeConversationId);
     if (activeOpenFile) {
-      await openFileInEditor(activeOpenFile);
+      await openFileInEditor(activeOpenFile, false);
     }
   } finally {
     btn.disabled = false;
@@ -534,12 +619,67 @@ async function sendChatTurn() {
   }
 }
 
-function initAiLabs() {
-  document.querySelectorAll(".rtab").forEach((b) => {
-    b.addEventListener("click", () => switchRightTab(b.dataset.rtab));
-  });
-  document.getElementById("btn-open-model-house").addEventListener("click", () => switchRightTab("models"));
+// ============================================================================
+// 4. KEYBOARD SCROLLING SUPPORT (ARROW UP/DOWN + PAGE UP/DOWN ON ACTIVE PANE)
+// ============================================================================
+function getActiveScrollTarget() {
+  if (activeMainTab === "chat") return document.getElementById("chat-stream");
+  if (activeMainTab === "skills") return document.querySelector("#mpane-skills .skills-left");
+  if (activeMainTab === "editor") return document.getElementById("ws-file-tree");
+  if (activeMainTab === "artifacts") return document.getElementById("artifact-viewer");
+  if (activeMainTab === "models") return document.getElementById("mpane-models");
+  return null;
+}
 
+function bindGlobalKeyboardScrolling() {
+  document.addEventListener("keydown", (e) => {
+    const tag = (document.activeElement?.tagName || "").toUpperCase();
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+    if (!["ArrowDown", "ArrowUp", "PageDown", "PageUp", "Home", "End"].includes(e.key)) return;
+
+    // If user explicitly focused a scrollable container (like preview pane or sessions), scroll that; else scroll main pane
+    let target = document.activeElement;
+    if (!target || target === document.body || target.scrollHeight <= target.clientHeight) {
+      target = getActiveScrollTarget();
+    }
+    if (!target) return;
+
+    const step = e.key === "PageDown" || e.key === "PageUp" ? Math.max(260, target.clientHeight * 0.8) : 90;
+    if (e.key === "ArrowDown" || e.key === "PageDown") {
+      target.scrollBy({ top: step, behavior: "smooth" });
+      e.preventDefault();
+    } else if (e.key === "ArrowUp" || e.key === "PageUp") {
+      target.scrollBy({ top: -step, behavior: "smooth" });
+      e.preventDefault();
+    } else if (e.key === "Home") {
+      target.scrollTo({ top: 0, behavior: "smooth" });
+      e.preventDefault();
+    } else if (e.key === "End") {
+      target.scrollTo({ top: target.scrollHeight, behavior: "smooth" });
+      e.preventDefault();
+    }
+  });
+}
+
+// ============================================================================
+// 5. INITIALIZATION
+// ============================================================================
+function initAiLabs() {
+  // Primary workspace tabs
+  document.querySelectorAll(".mtab").forEach((b) => {
+    b.addEventListener("click", () => switchMainTab(b.dataset.mtab));
+  });
+  document.querySelectorAll(".js-jump-tab").forEach((b) => {
+    b.addEventListener("click", () => switchMainTab(b.dataset.jump));
+  });
+  document.getElementById("btn-open-model-house").addEventListener("click", () => switchMainTab("models"));
+
+  // Collapsible sessions sidebar in Chat tab
+  document.getElementById("btn-toggle-sessions").addEventListener("click", () => {
+    document.getElementById("chat-shell").classList.toggle("sessions-collapsed");
+  });
+
+  // Live Internet Access toggle
   const internetBtn = document.getElementById("btn-toggle-internet");
   if (internetBtn) {
     updateInternetToggleUI();
@@ -550,6 +690,7 @@ function initAiLabs() {
     });
   }
 
+  // Provider dropdown
   const provSel = document.getElementById("top-provider-select");
   provSel.addEventListener("change", async () => {
     populateTopModelDropdown(provSel.value);
@@ -564,6 +705,7 @@ function initAiLabs() {
   document.getElementById("btn-refresh-providers").addEventListener("click", loadModelHouse);
   document.getElementById("btn-save-model-house").addEventListener("click", saveModelHouse);
 
+  // Workspace Explorer & Editor
   document.getElementById("btn-ws-up").addEventListener("click", () => loadWorkspaceTree(browseParentPath));
   document.getElementById("btn-ws-set").addEventListener("click", () => loadWorkspaceTree(document.getElementById("ws-path-input").value.trim()));
 
@@ -581,16 +723,45 @@ function initAiLabs() {
 
   document.getElementById("btn-save-file").addEventListener("click", async () => {
     if (!activeOpenFile) return;
-    await fetch("/api/workspace/file", {
+    const resp = await fetch("/api/workspace/file", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ path: activeOpenFile, content: editor.value })
     });
+    const st = document.getElementById("editor-save-status");
+    if (st) st.textContent = resp.ok ? "✓ Saved" : "Save failed";
   });
 
+  // Skills & Customizations tab controls
+  document.getElementById("btn-refresh-skills").addEventListener("click", loadCustomizations);
   document.getElementById("btn-toggle-new-cust").addEventListener("click", () => {
     const d = document.getElementById("new-cust-drawer");
     d.style.display = d.style.display === "none" ? "block" : "none";
+  });
+  document.getElementById("btn-close-new-cust").addEventListener("click", () => {
+    document.getElementById("new-cust-drawer").style.display = "none";
+  });
+  document.getElementById("cust-filter").addEventListener("input", renderCustomizationsGrid);
+  document.querySelectorAll("#cust-scope-pills .spill").forEach((pill) => {
+    pill.addEventListener("click", () => {
+      activeCustFilterScope = pill.dataset.cfilter;
+      document.querySelectorAll("#cust-scope-pills .spill").forEach((p) => p.classList.toggle("active", p === pill));
+      renderCustomizationsGrid();
+    });
+  });
+
+  document.getElementById("btn-use-skill-in-chat").addEventListener("click", () => {
+    if (!selectedPreviewSkill) return;
+    const inp = document.getElementById("chat-input");
+    inp.value = `Use the ${selectedPreviewSkill.name} skill to help me with: `;
+    switchMainTab("chat");
+    inp.focus();
+  });
+
+  document.getElementById("btn-edit-skill-in-editor").addEventListener("click", () => {
+    if (selectedPreviewSkill && selectedPreviewSkill.path) {
+      openFileInEditor(selectedPreviewSkill.path, true);
+    }
   });
 
   document.getElementById("btn-save-cust").addEventListener("click", async () => {
@@ -608,6 +779,7 @@ function initAiLabs() {
     await loadCustomizations();
   });
 
+  // New chat session
   document.getElementById("btn-new-session").addEventListener("click", async () => {
     const provider = document.getElementById("top-provider-select").value;
     const model = document.getElementById("top-model-select").value || "pro";
@@ -619,9 +791,11 @@ function initAiLabs() {
     if (resp.ok) {
       const d = await resp.json();
       await loadConversations(d.conversation.conversation_id);
+      switchMainTab("chat");
     }
   });
 
+  // Slash command chips
   document.querySelectorAll(".slash-chip").forEach((chip) => {
     chip.addEventListener("click", () => {
       const inp = document.getElementById("chat-input");
@@ -637,6 +811,7 @@ function initAiLabs() {
     }
   });
 
+  bindGlobalKeyboardScrolling();
   loadModelHouse();
   loadWorkspaceTree();
   loadConversations();
