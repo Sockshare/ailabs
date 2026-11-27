@@ -170,8 +170,8 @@ async function loadCustomizations() {
   const skillItems = (c.skills || [])
     .map(
       (s) => `
-      <div class="list-row cust-open-file" data-path="${esc(s.path)}" title="${esc(s.description)}">
-        <span>⚡ ${esc(s.name)}</span>
+      <div class="list-row cust-open-file" data-path="${esc(s.path)}" data-search="${esc((s.name + " " + s.scope + " " + (s.description || "")).toLowerCase())}" title="${esc(s.description)}">
+        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">⚡ ${esc(s.name)}</span>
         <span class="badge">${esc(s.scope)}</span>
       </div>`
     )
@@ -180,8 +180,8 @@ async function loadCustomizations() {
   const ruleItems = (c.rules || [])
     .map(
       (r) => `
-      <div class="list-row cust-open-file" data-path="${esc(r.path)}">
-        <span>📏 ${esc(r.name)}</span>
+      <div class="list-row cust-open-file" data-path="${esc(r.path)}" data-search="${esc((r.name + " " + r.scope).toLowerCase())}">
+        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">📏 ${esc(r.name)}</span>
         <span class="badge">${esc(r.scope)}</span>
       </div>`
     )
@@ -190,8 +190,8 @@ async function loadCustomizations() {
   const agentItems = (c.agents || [])
     .map(
       (a) => `
-      <div class="list-row cust-open-file" data-path="${esc(a.path || "")}">
-        <span>🕵️ ${esc(a.name)}</span>
+      <div class="list-row cust-open-file" data-path="${esc(a.path || "")}" data-search="${esc((a.name + " " + a.scope).toLowerCase())}">
+        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">🕵️ ${esc(a.name)}</span>
         <span class="badge">${esc(a.scope)}</span>
       </div>`
     )
@@ -215,6 +215,18 @@ async function loadCustomizations() {
       el.addEventListener("click", () => openFileInEditor(el.dataset.path));
     }
   });
+
+  const filterInput = document.getElementById("cust-filter");
+  if (filterInput && !filterInput.dataset.bound) {
+    filterInput.dataset.bound = "1";
+    filterInput.addEventListener("input", () => {
+      const needle = filterInput.value.trim().toLowerCase();
+      document.querySelectorAll("#customizations-summary .cust-open-file").forEach((row) => {
+        const hay = row.dataset.search || "";
+        row.style.display = !needle || hay.includes(needle) ? "" : "none";
+      });
+    });
+  }
 }
 
 // ============================================================================

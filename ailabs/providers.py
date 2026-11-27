@@ -361,10 +361,37 @@ def _live_datetime_line() -> str:
     )
 
 
+def _match_relevant_skill_lines(system_prompt: str, latest_user: str, max_hits: int = 2) -> List[str]:
+    """Progressive disclosure for <14B CPU Ollama: attach only skills explicitly matched by the user's turn."""
+    if not latest_user:
+        return []
+    m = re.search(r"<skills>(.*?)</skills>", system_prompt, flags=re.DOTALL)
+    if not m:
+        return []
+    q_low = latest_user.lower()
+    matched: List[str] = []
+    for raw in m.group(1).splitlines():
+        s = raw.strip()
+        if not s.startswith("- "):
+            continue
+        # Format: `- skill-name (/abs/path/SKILL.md): description`
+        name_m = re.match(r"-\s+([a-zA-Z0-9._-]+)\s+\(([^)]+)\):", s)
+        if not name_m:
+            continue
+        slug = name_m.group(1).lower()
+        slug_words = [w for w in slug.split("-") if len(w) >= 4]
+        if slug in q_low or (len(slug_words) >= 2 and all(w in q_low for w in slug_words[:2])):
+            matched.append(s[:240])
+            if len(matched) >= max_hits:
+                break
+    return matched
+
+
 def _compact_system_prompt_for_small_ollama(
     system_prompt: str,
     has_tools: bool = True,
     has_web_context: bool = False,
+    matched_skills: Optional[List[str]] = None,
 ) -> str:
     """Keep system prompt ultra-concise for <14B local CPU models while always providing live date/time."""
     dt_line = _live_datetime_line()
@@ -386,17 +413,21 @@ def _compact_system_prompt_for_small_ollama(
         s = raw.strip()
         if any(s.startswith(k) for k in keep_tags) and len(s) < 220:
             lines.append(s)
+    if matched_skills:
+        lines.append("Matched Skills (read via view_file with IsSkillFile=true):")
+        lines.extend(matched_skills)
     header = (
         "You are AiLabs, an agentic AI coding assistant. Use tools directly with exact parameter names "
         "and answer concisely with markdown file:// links."
     )
-    return header + "\n" + "\n".join(lines[:7])
+    return header + "\n" + "\n".join(lines[:10])
 
 
 def _select_ollama_tools_for_turn(
     tool_defs: List[Dict[str, Any]],
     messages: List[Dict[str, Any]],
     resolved_model: str,
+    matched_skills: Optional[List[str]] = None,
 ) -> List[Dict[str, Any]]:
     """For 24B+ GPU Ollama models, expose all 22 tools simultaneously.
     For compact <14B local CPU models (3B/7B):
@@ -415,6 +446,8 @@ def _select_ollama_tools_for_turn(
 
     # Detect specific workspace/code tool intents from the user's request
     keep: set = set()
+    if matched_skills:
+        keep.add("view_file")
     if any(k in latest_user for k in ("list_dir", "list ", "ls ", "directory", "folder", "files in", "what files", "show files", "workspace", "repo", "project")):
         keep.update({"list_dir", "view_file"})
     if any(k in latest_user for k in ("view_file", "read ", "open ", "inspect", "show me", "cat ", "skill", "line ", ".py", ".js", ".html", ".css", ".json", ".md", ".sh")):
@@ -488,13 +521,24 @@ def call_provider_chat(
     # ------------------------------------------------------------------------
     if prov == "ollama":
         base_url = _ACTIVE_SETTINGS["ollama_base_url"].rstrip("/")
-        selected_tools = _select_ollama_tools_for_turn(tool_defs, messages, resolved_model) if tool_defs else []
         is_large = _is_large_ollama_model(resolved_model)
+        latest_user_txt = ""
+        for mm in reversed(messages):
+            if mm.get("role") == "user":
+                latest_user_txt = _extract_clean_user_text(str(mm.get("content") or ""), include_web_results=False)
+                break
+        matched_skills = [] if is_large else _match_relevant_skill_lines(system_prompt, latest_user_txt)
+        selected_tools = _select_ollama_tools_for_turn(tool_defs, messages, resolved_model, matched_skills=matched_skills) if tool_defs else []
         has_web_ctx = any("<LIVE_INTERNET_SEARCH_RESULTS>" in str(m.get("content") or "") for m in messages[-3:])
         eff_sys = (
             system_prompt
             if is_large
-            else _compact_system_prompt_for_small_ollama(system_prompt, has_tools=bool(selected_tools), has_web_context=has_web_ctx)
+            else _compact_system_prompt_for_small_ollama(
+                system_prompt,
+                has_tools=bool(selected_tools),
+                has_web_context=has_web_ctx,
+                matched_skills=matched_skills,
+            )
         )
         ollama_msgs: List[Dict[str, Any]] = [{"role": "system", "content": eff_sys}]
         src_messages = messages if (is_large or selected_tools) else messages[-8:]
