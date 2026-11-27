@@ -340,19 +340,27 @@ def _compact_tool_schema_for_small_ollama(tool_def: Dict[str, Any]) -> Dict[str,
     }
 
 
-def _compact_system_prompt_for_small_ollama(system_prompt: str) -> str:
-    """Keep identity, workspace/app paths, active rules, and skill names concise for <14B CPU models."""
+def _extract_clean_user_text(raw_content: str) -> str:
+    """Strip <USER_REQUEST>/<ADDITIONAL_METADATA> wrappers so metadata never falsely triggers tools."""
+    m = re.search(r"<USER_REQUEST>\s*(.*?)\s*</USER_REQUEST>", raw_content, flags=re.DOTALL)
+    return (m.group(1) if m else raw_content).strip()
+
+
+def _compact_system_prompt_for_small_ollama(system_prompt: str, has_tools: bool = True) -> str:
+    """Keep system prompt ultra-concise for <14B local CPU models to prevent slow CPU prefill."""
+    if not has_tools:
+        return "You are AiLabs, an agentic AI coding assistant. Answer concisely and helpfully."
     lines = []
-    keep_tags = ("Workspace:", "App Data Directory:", "Conversation ID:", "Artifact Directory Path:", "- ")
+    keep_tags = ("Workspace:", "Artifact Directory Path:")
     for raw in system_prompt.splitlines():
         s = raw.strip()
         if any(s.startswith(k) for k in keep_tags) and len(s) < 220:
             lines.append(s)
     header = (
-        "You are AiLabs, an agentic AI coding assistant. Use tools directly with exact parameter types "
+        "You are AiLabs, an agentic AI coding assistant. Use tools directly with exact parameter names "
         "and answer concisely with markdown file:// links."
     )
-    return header + "\n" + "\n".join(lines[:30])
+    return header + ("\n" + "\n".join(lines[:6]) if lines else "")
 
 
 def _select_ollama_tools_for_turn(
@@ -361,26 +369,54 @@ def _select_ollama_tools_for_turn(
     resolved_model: str,
 ) -> List[Dict[str, Any]]:
     """For 24B+ GPU Ollama models, expose all 22 tools simultaneously.
-    For compact <14B local models (3B/7B), expose core workspace tools + intent-matched specialist tools
-    with concise 1-line parameter descriptions so prompt prefill completes in seconds on CPU-only hosts.
+    For compact <14B local CPU models (3B/7B):
+      - Purely conversational prompts (e.g. 'Hello world', general Q&A) receive 0 tool schemas so
+        CPU prefill finishes in a few seconds instead of burning minutes on unused JSON schemas.
+      - Actionable workspace/code/tool prompts receive only the compact, intent-matched tool subset.
     """
     if _is_large_ollama_model(resolved_model):
         return tool_defs
 
-    last_user = " ".join(str(m.get("content") or "") for m in messages[-3:]).lower()
-    keep = {"view_file", "list_dir", "find_by_name", "grep_search", "write_to_file", "replace_file_content", "run_command"}
-    if any(k in last_user for k in ("subagent", "parallel", "teamwork", "researcher", "delegate")):
+    # Identify the latest user message cleanly (ignoring <ADDITIONAL_METADATA>)
+    user_msgs = [_extract_clean_user_text(str(m.get("content") or "")) for m in messages if m.get("role") == "user"]
+    latest_user = (user_msgs[-1] if user_msgs else "").lower()
+    has_recent_tool_turn = bool(messages and messages[-1].get("role") == "tool")
+
+    # Detect specific tool intents from the user's request
+    keep: set = set()
+    if any(k in latest_user for k in ("list_dir", "list ", "ls ", "directory", "folder", "files in", "what files", "show files", "workspace", "repo", "project")):
+        keep.update({"list_dir", "view_file"})
+    if any(k in latest_user for k in ("view_file", "read ", "open ", "inspect", "show me", "cat ", "skill", "line ", ".py", ".js", ".html", ".css", ".json", ".md", ".sh", "/")):
+        keep.update({"view_file", "list_dir"})
+    if any(k in latest_user for k in ("find_by_name", "grep", "search ", "locate ", "where is", "find all", "find file")):
+        keep.update({"find_by_name", "grep_search", "view_file"})
+    if any(k in latest_user for k in ("write_to_file", "replace_file", "edit ", "create ", "modify ", "fix ", "refactor", "update ", "save ", "artifact", "patch", "implement", "build ")):
+        keep.update({"view_file", "replace_file_content", "write_to_file"})
+    if any(k in latest_user for k in ("run_command", "run ", "execute ", "command", "bash", "shell", "terminal", "test", "pytest", "unittest", "git ", "npm ", "python3 ", "curl ")):
+        keep.update({"run_command", "manage_task"})
+    if any(k in latest_user for k in ("subagent", "parallel", "teamwork", "researcher", "delegate", "/teamwork")):
         keep.update({"define_subagent", "invoke_subagent", "manage_subagents", "send_message"})
-    if any(k in last_user for k in ("timer", "cron", "schedule", "remind", "task", "background", "kill")):
+    if any(k in latest_user for k in ("timer", "cron", "schedule", "remind", "background", "kill task", "/schedule")):
         keep.update({"schedule", "manage_task"})
-    if any(k in last_user for k in ("image", "mockup", "icon", "logo", "svg", "diagram")):
+    if any(k in latest_user for k in ("generate_image", "image", "mockup", "icon", "logo", "svg", "diagram")):
         keep.add("generate_image")
-    if any(k in last_user for k in ("url", "http", "web", "search", "docs")):
+    if any(k in latest_user for k in ("read_url", "http://", "https://", "website", "web search", "browse", "/browser")):
         keep.update({"read_url_content", "search_web"})
-    if any(k in last_user for k in ("mcp", "resource")):
+    if any(k in latest_user for k in ("mcp", "resource")):
         keep.update({"call_mcp_tool", "list_resources", "read_resource"})
-    if any(k in last_user for k in ("question", "interview", "grill", "permission")):
+    if any(k in latest_user for k in ("ask_question", "interview", "grill", "permission", "/grill")):
         keep.update({"ask_question", "ask_permission"})
+    if any(latest_user.startswith(cmd) for cmd in ("/plan", "/goal", "/owl", "/learn")):
+        keep.update({"list_dir", "view_file", "grep_search", "write_to_file"})
+
+    # If we are immediately following a tool result in a ReAct loop, keep only the tools already used
+    if has_recent_tool_turn and not keep:
+        for m in messages[-4:]:
+            if m.get("role") == "tool" and m.get("name"):
+                keep.add(m["name"])
+
+    if not keep:
+        return []
 
     picked = [t for t in tool_defs if t["name"] in keep or t["name"].startswith("mcp_")]
     return [_compact_tool_schema_for_small_ollama(t) for t in picked]
@@ -392,7 +428,7 @@ def call_provider_chat(
     tool_defs: List[Dict[str, Any]],
     provider: Optional[str] = None,
     model: Optional[str] = None,
-    timeout_sec: float = 120.0,
+    timeout_sec: float = 300.0,
 ) -> Dict[str, Any]:
     """Unified multi-provider chat + tool-calling invocation.
 
@@ -419,11 +455,27 @@ def call_provider_chat(
     # ------------------------------------------------------------------------
     if prov == "ollama":
         base_url = _ACTIVE_SETTINGS["ollama_base_url"].rstrip("/")
-        eff_sys = system_prompt if _is_large_ollama_model(resolved_model) else _compact_system_prompt_for_small_ollama(system_prompt)
+        selected_tools = _select_ollama_tools_for_turn(tool_defs, messages, resolved_model) if tool_defs else []
+        is_large = _is_large_ollama_model(resolved_model)
+        eff_sys = system_prompt if is_large else _compact_system_prompt_for_small_ollama(system_prompt, has_tools=bool(selected_tools))
         ollama_msgs: List[Dict[str, Any]] = [{"role": "system", "content": eff_sys}]
-        for m in messages:
+        src_messages = messages if (is_large or selected_tools) else messages[-8:]
+        for m in src_messages:
             role = m["role"]
-            if role == "assistant" and m.get("tool_calls"):
+            if not is_large and not selected_tools:
+                if role == "tool":
+                    continue
+                if role == "user":
+                    ollama_msgs.append({"role": "user", "content": _extract_clean_user_text(str(m.get("content") or ""))})
+                elif role == "assistant":
+                    txt = str(m.get("content") or "").strip()
+                    if txt and "Model Connection Notice" not in txt:
+                        ollama_msgs.append({"role": "assistant", "content": txt})
+                continue
+
+            if role == "user" and not is_large:
+                ollama_msgs.append({"role": "user", "content": _extract_clean_user_text(str(m.get("content") or ""))})
+            elif role == "assistant" and m.get("tool_calls"):
                 tc_formatted = [
                     {"function": {"name": tc["name"], "arguments": tc.get("arguments") or {}}}
                     for tc in m["tool_calls"]
@@ -434,14 +486,15 @@ def call_provider_chat(
             else:
                 ollama_msgs.append({"role": role, "content": str(m.get("content") or "")})
 
+        eff_ctx = num_ctx if (is_large or selected_tools) else min(num_ctx, 2048)
         payload: Dict[str, Any] = {
             "model": resolved_model,
             "messages": ollama_msgs,
             "stream": False,
-            "options": {"temperature": temp, "num_ctx": num_ctx, "num_predict": 512},
+            "keep_alive": "30m",
+            "options": {"temperature": temp, "num_ctx": eff_ctx, "num_predict": 512},
         }
-        if tool_defs:
-            selected_tools = _select_ollama_tools_for_turn(tool_defs, messages, resolved_model)
+        if selected_tools:
             payload["tools"] = _to_openai_tools(selected_tools)
 
         req = urllib.request.Request(

@@ -352,13 +352,19 @@ function renderChatTranscript(steps, meta) {
         ? `<details class="think-box"><summary style="cursor:pointer;font-weight:600;">💭 Model Thinking Trace</summary><div style="white-space:pre-wrap;margin-top:5px;">${esc(st.thinking)}</div></details>`
         : "";
       const toolsHtml = (st.tool_results || [])
-        .map(
-          (tr) => `
+        .map((tr) => {
+          const rawArgs = JSON.stringify(tr.arguments || {});
+          const shortArgs = rawArgs.length > 76 ? `${rawArgs.slice(0, 73)}...` : rawArgs;
+          const prettyArgs = JSON.stringify(tr.arguments || {}, null, 2);
+          return `
           <details class="tool-box">
-            <summary style="cursor:pointer;color:#6ee7b7;">🔧 ${esc(tr.name)}(${esc(JSON.stringify(tr.arguments || {}).slice(0, 90))})</summary>
-            <pre style="white-space:pre-wrap;margin-top:6px;color:#cbd5e1;max-height:220px;overflow:auto;">${esc(tr.output)}</pre>
-          </details>`
-        )
+            <summary style="cursor:pointer;color:#6ee7b7;">🔧 <strong>${esc(tr.name)}</strong> <span style="opacity:0.78;">${esc(shortArgs)}</span></summary>
+            <div style="margin-top:6px;font-size:0.74rem;color:#94a3b8;">Arguments:</div>
+            <pre style="white-space:pre-wrap;margin:4px 0 8px;color:#93c5fd;max-height:120px;overflow:auto;">${esc(prettyArgs)}</pre>
+            <div style="font-size:0.74rem;color:#94a3b8;">Output:</div>
+            <pre style="white-space:pre-wrap;margin-top:4px;color:#cbd5e1;max-height:220px;overflow:auto;">${esc(tr.output)}</pre>
+          </details>`;
+        })
         .join("");
       const replyHtml = st.content ? renderRichMarkdown(st.content) : "";
       return `<div class="msg-card msg-agent">${thinkHtml}${toolsHtml}${replyHtml}</div>`;

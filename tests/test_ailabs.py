@@ -124,6 +124,37 @@ class TestFourProviderModelHouse(unittest.TestCase):
         self.assertNotIn("additionalProperties", cleaned)
         self.assertNotIn("default", cleaned["properties"]["a"])
 
+    def test_ollama_intent_gated_tool_selection(self) -> None:
+        from ailabs.providers import _select_ollama_tools_for_turn
+
+        decls = get_native_tool_declarations()
+        # Pure conversational greeting on <14B CPU model -> 0 tool schemas (fast response)
+        hello_tools = _select_ollama_tools_for_turn(
+            decls,
+            [{"role": "user", "content": "<USER_REQUEST>\nHello world\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nOpen file in editor: /tmp/foo.py\n</ADDITIONAL_METADATA>"}],
+            "qwen2.5-coder:7b",
+        )
+        self.assertEqual(hello_tools, [])
+
+        # Actionable directory request on <14B CPU model -> compact focused tool subset
+        dir_tools = _select_ollama_tools_for_turn(
+            decls,
+            [{"role": "user", "content": "<USER_REQUEST>\nList the files in builtin/agents\n</USER_REQUEST>"}],
+            "qwen2.5-coder:7b",
+        )
+        dir_names = {t["name"] for t in dir_tools}
+        self.assertIn("list_dir", dir_names)
+        self.assertLessEqual(len(dir_tools), 4)
+
+        # Large 32B GPU Ollama model -> all 22 unabridged tool schemas
+        gpu_tools = _select_ollama_tools_for_turn(
+            decls,
+            [{"role": "user", "content": "Hello world"}],
+            "qwen2.5-coder:32b",
+        )
+        self.assertEqual(len(gpu_tools), 22)
+
+
 
 class TestCustomizationsHooksAndLazyMcp(unittest.TestCase):
     def test_six_level_precedence_progressive_disclosure_and_hooks(self) -> None:
