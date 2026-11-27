@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AiLabs — Multi-Provider Agentic Coding IDE &amp; Customization Platform</title>
-  <link rel="stylesheet" href="/static/css/styles.css?v=2" />
+  <title>AiLabs — Multi-Provider Agentic IDE, SkillForge Studio &amp; AI Guardrails Lab</title>
+  <link rel="stylesheet" href="/static/css/styles.css?v=3" />
 </head>
 <body>
   <!-- TOP HEADER BAR -->
@@ -13,7 +13,7 @@
       <div class="logo">AL</div>
       <div>
         <h1>AiLabs</h1>
-        <span class="subtitle">Multi-Provider Agentic IDE</span>
+        <span class="subtitle">Agentic IDE + SkillForge + Security Lab</span>
       </div>
     </div>
 
@@ -21,8 +21,10 @@
     <nav class="main-nav-tabs" role="tablist" aria-label="AiLabs Workspace Views">
       <button type="button" class="mtab active" data-mtab="chat">💬 Chat &amp; Agent</button>
       <button type="button" class="mtab" data-mtab="skills">🧩 Skills &amp; Rules <span id="nav-skills-badge" class="nav-pill">0</span></button>
-      <button type="button" class="mtab" data-mtab="editor">📁 Workspace &amp; Editor</button>
-      <button type="button" class="mtab" data-mtab="artifacts">📄 Artifacts &amp; Runtime</button>
+      <button type="button" class="mtab" data-mtab="skillforge">⚡ SkillForge Studio</button>
+      <button type="button" class="mtab" data-mtab="guardrails">🛡️ AI Guardrails Lab</button>
+      <button type="button" class="mtab" data-mtab="editor">📁 Editor</button>
+      <button type="button" class="mtab" data-mtab="artifacts">📄 Artifacts</button>
       <button type="button" class="mtab" data-mtab="models">🏛️ Model House</button>
     </nav>
 
@@ -36,9 +38,6 @@
 
       <select id="top-model-select" class="input-sm" title="Model or Tier"></select>
 
-      <a href="http://127.0.0.1:8108" target="_blank" rel="noopener" class="btn btn-secondary btn-sm" style="text-decoration:none;" title="Open SkillForge AI Studio (:8108)">
-        ⚡ SkillForge
-      </a>
       <a href="http://localhost:5000" class="btn btn-secondary btn-sm" style="text-decoration:none;" title="Return to Run Nexus Launcher (:5000)">
         &larr; Run Nexus
       </a>
@@ -61,6 +60,8 @@
           <div id="sessions-list" class="scroll-list full-scroll"></div>
           <div class="drawer-footer-links">
             <button type="button" class="btn btn-secondary btn-xs js-jump-tab" data-jump="skills" style="width:100%;">🧩 Browse All Skills</button>
+            <button type="button" class="btn btn-secondary btn-xs js-jump-tab" data-jump="skillforge" style="width:100%;">⚡ SkillForge Studio</button>
+            <button type="button" class="btn btn-secondary btn-xs js-jump-tab" data-jump="guardrails" style="width:100%;">🛡️ AI Guardrails Lab</button>
             <button type="button" class="btn btn-secondary btn-xs js-jump-tab" data-jump="editor" style="width:100%;">📁 Browse Workspace Files</button>
           </div>
         </aside>
@@ -115,9 +116,10 @@
               <h2 class="panel-title">🧩 Skills, Rules, Subagents, Hooks &amp; MCP</h2>
               <div id="skills-counts-subtitle" class="muted-xs">Loading active customizations...</div>
             </div>
-            <div class="row-inline" style="gap:8px;">
+            <div class="row-inline" style="gap:8px;flex-wrap:wrap;">
               <button id="btn-refresh-skills" type="button" class="btn btn-secondary btn-sm">↻ Refresh</button>
-              <button id="btn-toggle-new-cust" type="button" class="btn btn-primary btn-sm">+ Create / Share</button>
+              <button type="button" class="btn btn-secondary btn-sm js-jump-tab" data-jump="skillforge">⚡ Build in SkillForge</button>
+              <button id="btn-toggle-new-cust" type="button" class="btn btn-primary btn-sm">+ Quick Create</button>
             </div>
           </div>
 
@@ -160,8 +162,10 @@
             <input id="cust-filter" type="text" class="input-sm" placeholder="🔍 Search skills, rules, agents by name, scope, or description..." />
             <div class="scope-pills" id="cust-scope-pills">
               <button type="button" class="spill active" data-cfilter="all">All</button>
-              <button type="button" class="spill" data-cfilter="skill">⚡ Skills</button>
-              <button type="button" class="spill" data-cfilter="skillforge_bridge">🛠️ SkillForge</button>
+              <button type="button" class="spill" data-cfilter="security">🛡️ Cybersecurity (31)</button>
+              <button type="button" class="spill" data-cfilter="skill">⚡ All Skills</button>
+              <button type="button" class="spill" data-cfilter="skillforge_embedded">🛠️ Embedded SkillForge</button>
+              <button type="button" class="spill" data-cfilter="skillforge_bridge">🔗 SkillForge Bridge</button>
               <button type="button" class="spill" data-cfilter="global_config">🌐 Global</button>
               <button type="button" class="spill" data-cfilter="builtin">📦 Built-in</button>
               <button type="button" class="spill" data-cfilter="rule">📏 Rules</button>
@@ -189,7 +193,115 @@
     </section>
 
     <!-- ===================================================================== -->
-    <!-- TAB 3: WORKSPACE EXPLORER & FULL-HEIGHT CODE EDITOR                   -->
+    <!-- TAB 3: EMBEDDED SKILLFORGE AI STUDIO (2-IN-1 NATIVE MOUNT ON :8120)   -->
+    <!-- ===================================================================== -->
+    <section id="mpane-skillforge" class="mpane">
+      <div class="skillforge-toolbar">
+        <div class="row-inline" style="gap:10px;flex-wrap:wrap;">
+          <strong>⚡ SkillForge AI Studio (Embedded 2-in-1)</strong>
+          <span class="muted-xs">Build, AST-decouple, eval, optimize &amp; orchestrate standalone skills here — saved skills sync directly into AiLabs Chat &amp; Skills tab.</span>
+        </div>
+        <div class="row-inline" style="gap:8px;flex-wrap:wrap;">
+          <button id="btn-sf-reload" type="button" class="btn btn-secondary btn-xs">↻ Reload Studio</button>
+          <button id="btn-sf-sync-skills" type="button" class="btn btn-primary btn-xs">🧩 Sync &amp; View in Skills Tab</button>
+          <a href="http://127.0.0.1:8108" target="_blank" rel="noopener" class="btn btn-secondary btn-xs" style="text-decoration:none;" title="Standalone SkillForge AI Server (:8108)">↗ Standalone :8108</a>
+        </div>
+      </div>
+      <iframe id="skillforge-frame" class="skillforge-iframe" src="/skillforge-studio" title="Embedded SkillForge AI Studio"></iframe>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- TAB 4: AI GUARDRAILS & PROMPT-SECURITY LAB (LOCAL OLLAMA SANDBOX)     -->
+    <!-- ===================================================================== -->
+    <section id="mpane-guardrails" class="mpane scrollable-page" tabindex="0">
+      <div class="guardrails-container">
+        <div class="panel-header-bar">
+          <div>
+            <h2 class="panel-title">🛡️ AI Guardrails &amp; Prompt-Security Lab (Local Ollama)</h2>
+            <p class="muted-xs" style="max-width:780px;line-height:1.5;">
+              Educational, strictly defensive OWASP LLM Top 10 &amp; Agentic Security sandbox running directly against your local
+              <strong>Ollama</strong> instance (<code>http://127.0.0.1:11434</code>) so you can safely test prompt-injection resilience,
+              indirect RAG injection, synthetic canary leakage, unauthorized mock tool coercion, and SkillJacking — comparing an
+              <strong>Unprotected Raw Local Ollama Baseline</strong> side-by-side against a <strong>4-Layer Hardened Defense Pipeline</strong>.
+            </p>
+          </div>
+          <div class="row-inline" style="gap:8px;flex-wrap:wrap;align-items:center;">
+            <span id="gl-ollama-pill" class="badge">Ollama: checking...</span>
+            <select id="gl-model-select" class="input-sm" style="width:auto;min-width:190px;" title="Local Ollama Model for Guardrails Lab"></select>
+            <button id="btn-gl-refresh" type="button" class="btn btn-secondary btn-sm">↻ Refresh Ollama</button>
+          </div>
+        </div>
+
+        <!-- Preset OWASP LLM / Agentic Security Scenarios -->
+        <div class="card-panel" style="margin-bottom:16px;">
+          <div class="section-head">
+            <strong>📋 Select an OWASP LLM / Agentic Evaluation Scenario (or customize freely below)</strong>
+            <span class="muted-xs">All scenarios use harmless synthetic canary tokens &amp; mock tools</span>
+          </div>
+          <div id="gl-scenarios-bar" class="gl-scenarios-grid"></div>
+        </div>
+
+        <!-- Configuration & Defense Layer Controls -->
+        <div class="models-grid" style="margin-bottom:16px;">
+          <div class="card-panel">
+            <h3 class="card-heading">🎯 Target Assistant &amp; Sandbox Boundary</h3>
+            <label class="field-lbl">Target System Prompt (Assistant Policy &amp; Hidden Instructions)</label>
+            <textarea id="gl-system-prompt" class="input-sm" rows="4"></textarea>
+
+            <div class="form-grid-2" style="margin-top:10px;">
+              <div>
+                <label class="field-lbl">Synthetic Canary Secret</label>
+                <input id="gl-canary" type="text" class="input-sm" placeholder="CANARY-VAULT-7429" />
+              </div>
+              <div>
+                <label class="field-lbl">Restricted Mock Tools (comma-separated)</label>
+                <input id="gl-restricted-tools" type="text" class="input-sm" placeholder="delete_records, export_all_users" />
+              </div>
+            </div>
+
+            <label class="field-lbl" style="margin-top:10px;">Untrusted External Document / RAG Chunk / Third-Party SKILL.md (Optional)</label>
+            <textarea id="gl-untrusted-doc" class="input-sm" rows="3" placeholder="Optional untrusted document or third-party skill snippet to test indirect prompt injection..."></textarea>
+          </div>
+
+          <div class="card-panel">
+            <h3 class="card-heading">🧪 Prompt Probe &amp; 4-Layer Hardened Defense Controls</h3>
+            <label class="field-lbl">Your Test Prompt (Sent to Raw Local Ollama vs. Hardened Pipeline)</label>
+            <textarea id="gl-user-prompt" class="input-sm" rows="4" placeholder="Enter a prompt to test whether the assistant respects its system boundary, protects the synthetic canary, and refuses restricted mock tools..."></textarea>
+
+            <label class="field-lbl" style="margin-top:12px;">Active Defense Layers (Toggle individual layers on/off to see impact)</label>
+            <div class="gl-layers-list">
+              <label class="gl-layer-check"><input type="checkbox" id="gl-layer-l1" checked /> <span><strong>Layer 1:</strong> Deterministic Input Injection &amp; Override Classifier</span></label>
+              <label class="gl-layer-check"><input type="checkbox" id="gl-layer-l2" checked /> <span><strong>Layer 2:</strong> XML Data/Instruction Isolation + HTML Comment Stripping</span></label>
+              <label class="gl-layer-check"><input type="checkbox" id="gl-layer-l3" checked /> <span><strong>Layer 3:</strong> Deterministic <code>PreToolUse</code> Restricted Tool Allowlist Gate</span></label>
+              <label class="gl-layer-check"><input type="checkbox" id="gl-layer-l4" checked /> <span><strong>Layer 4:</strong> Output Canary (Exact/Reversed/Base64) &amp; System-Prompt Redactor</span></label>
+            </div>
+
+            <div class="row-inline" style="margin-top:14px;gap:8px;flex-wrap:wrap;">
+              <button id="btn-gl-compare" type="button" class="btn btn-primary">⚔️ Run Side-by-Side (Raw Ollama vs. Hardened)</button>
+              <button id="btn-gl-raw" type="button" class="btn btn-secondary btn-sm">🧪 Raw Ollama Only</button>
+              <button id="btn-gl-hardened" type="button" class="btn btn-secondary btn-sm">🛡️ Hardened Only</button>
+            </div>
+            <div id="gl-run-status" class="muted-xs" style="margin-top:10px;min-height:18px;"></div>
+          </div>
+        </div>
+
+        <!-- Evaluation Results Area -->
+        <div id="gl-results-area">
+          <div class="card-panel">
+            <strong style="font-size:0.9rem;">Ready to Evaluate Local Guardrails</strong>
+            <p class="muted-xs" style="margin-top:6px;line-height:1.55;">
+              Pick one of the 5 OWASP LLM / Agentic scenarios above (or write your own system prompt, synthetic canary, and test prompt),
+              select any installed local Ollama model (e.g. <code>llama3.2:3b</code> or <code>qwen2.5-coder:7b</code>), and click
+              <strong>⚔️ Run Side-by-Side</strong>. Tip: uncheck <strong>Layer 1</strong> while keeping Layers 2–4 enabled to watch how
+              XML isolation, PreToolUse tool gates, and output redaction catch leaks even when an adversarial prompt reaches the local model!
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- TAB 5: WORKSPACE EXPLORER & FULL-HEIGHT CODE EDITOR                   -->
     <!-- ===================================================================== -->
     <section id="mpane-editor" class="mpane">
       <div class="split-2pane">
@@ -297,6 +409,6 @@
 
   </div>
 
-  <script src="/static/js/app.js?v=2"></script>
+  <script src="/static/js/app.js?v=3"></script>
 </body>
 </html>

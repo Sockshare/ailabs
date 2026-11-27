@@ -1,10 +1,19 @@
-# AiLabs — Multi-Provider Agentic Coding IDE, Customization Runtime & Multi-Agent Platform
+# AiLabs — 2-in-1 Agentic IDE, Embedded SkillForge AI Studio, 31 Cybersecurity Skills & Local Ollama AI Guardrails Lab
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-indigo.svg)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B%20Zero--Dependency-10b981.svg)](server.py)
 [![Providers: Ollama | Gemini | Claude | OpenAI](https://img.shields.io/badge/Providers-Ollama%20%7C%20Google%20Gemini%20%7C%20Claude%20%7C%20OpenAI-38bdf8.svg)](#1-four-provider-model-house--smart-tier-routing)
 
-**AiLabs** is a clean-room, zero-dependency, full-stack Agentic Coding IDE (`http://127.0.0.1:8120`) and CLI runtime (`cli.py` + `./bin/agentapi`) designed for both individual developers and multi-team engineering organizations.
+**AiLabs** is a clean-room, zero-dependency, full-stack **2-in-1 Agentic Coding IDE + Embedded SkillForge AI Studio + Defensive AI Security Workbench** (`http://127.0.0.1:8120`) and CLI runtime (`cli.py` + `./bin/agentapi`) designed for developers, AppSec/Blue Team engineers, and multi-team organizations.
+
+Clone **one repo**, start **one zero-dependency Python server** (`./run.sh`), and get **7 full-screen tabs**:
+1. **💬 Chat & Agent** — Multi-provider agent loop with 22 native tools, collapsible sessions drawer, clickable `file://` jumps, and one-click `🌐 Internet Access` toggle for local Ollama & cloud models.
+2. **🧩 Skills & Rules** — Full-screen searchable catalog + live `SKILL.md` inspector + one-click `🛡️ Cybersecurity (31)` filter pill.
+3. **⚡ SkillForge Studio (2-in-1 Embedded)** — The complete SkillForge AI 1:1 `skill-creator` Workbench, AST Headless CLI Decoupler, Paired Eval Runner, 60/40 Trigger Optimizer, Multi-Skill Orchestrator, and MCP Hub mounted natively on `:8120`. Every skill saved in SkillForge Studio automatically syncs into AiLabs Chat & Skills!
+4. **🛡️ AI Guardrails Lab (Local Ollama)** — Strictly defensive OWASP LLM Top 10 & Agentic Security sandbox running against your local Ollama instance (`http://127.0.0.1:11434`), comparing an **Unprotected Raw Local Ollama Baseline** side-by-side against a **4-Layer Hardened Defense Pipeline**.
+5. **📁 Editor** — Workspace file tree + full-height code editor with cursor line-context tracking.
+6. **📄 Artifacts** — Conversation artifacts viewer (`brain/<id>/`), active subagents/tasks monitor, and live `transcript.jsonl`.
+7. **🏛️ Model House** — Live configuration for Local Ollama, Google Gemini, Anthropic Claude, and OpenAI with `pro` / `flash` / `flash_lite` tier mapping.
 
 ---
 
@@ -21,56 +30,64 @@ Switch live in the top bar or via `POST /api/providers` between all four model h
 
 ---
 
-## 2. Complete Enterprise & Team Customization System
+## 2. Embedded SkillForge AI Studio (2-in-1 Native Mount)
 
-Teams and organizations share workflows by committing customizations into `.ailabs/shared/`, while individual developers can layer personal overrides without conflicts. Precedence order (highest to lowest):
-
-1. **Workspace Personal:** `.ailabs/personal/<username>/`
-2. **Workspace Project (Hierarchical):** `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.ailabs/rules/*.md`, `.ailabs/skills/`
-3. **Repository / Organization Shared:** `.ailabs/shared/{rules,skills,agents,plugins,hooks.json,mcp_config.json}`
-4. **Declared JSON Registries:** `skills.json`, `agents.json`, `plugins.json`
-5. **Global Machine Config:** `~/.ailabs/config/` *(plus automatic bridge to sibling `skillforge-ai/skills_workspace`)*
-6. **Built-in Customizations:** `builtin/skills/` (`skill-builder`, `ailabs-customizations`) & `builtin/agents/` (`research`, `reviewer`)
-
-### Progressive Disclosure & Guardrail Hooks
-- **Skills (`SKILL.md`):** Only `name`, `description`, and path are injected into `<skills>`. Full instructions are loaded via `view_file(..., IsSkillFile=true)` on demand.
-- **Lazy + Eager MCP Hub (`mcp_config.json`):** Lazy MCP tool schemas are written to `.ailabs_data/mcp/<server>/<tool>.json` and called via `call_mcp_tool` so large tool estates never exhaust context windows.
-- **Deterministic Hooks (`hooks.json`):** `PreToolUse` / `PostToolUse` regex rules and shell scripts (`exit 2` = hard block) enforce runtime guardrails.
+AiLabs natively mounts the full SkillForge AI engine (`skillforge/`, `ailabs/skillforge_mount.py`, `skillforge_mcp_server.py`) at `/skillforge-studio` and `/api/*` on port `8120` with zero route collisions:
+- **1:1 `skill-creator` Workbench:** Capture intent, AST-decouple any local web app into a standalone headless CLI, run paired `with_skill` vs `without_skill` evals, optimize trigger descriptions on a 60/40 train/test split, and export `.skill.zip` packages.
+- **Multi-Skill Orchestrator:** Compile and execute multi-stage security/compliance orchestrators into executive bundles.
+- **Auto-Sync to AiLabs:** Skills saved into `skills_workspace/` are immediately discovered as `skillforge_embedded` inside AiLabs Chat & Tab 2 (`🧩 Skills & Rules`).
 
 ---
 
-## 3. Native Agent Tool Suite (22 Tools) & Live Internet Access
+## 3. Built-in Defensive Cybersecurity & InfoSec Skill Suite (31 Skills)
 
-- **🌐 One-Click Live Internet Access (`🌐 Internet Access: ON/OFF`):** Toggle live web search directly in the chat composer (or prefix `/browser`) so even 100% local **Ollama** models (`qwen2.5-coder:7b`, `llama3.2:3b`, etc.) automatically search the live web (Brave Web Search + Google News RSS + Bing RSS + Wikipedia fallback), read any pasted `https://` URLs, inspect exact current date/time, and cite clickable sources.
-- **Code & Filesystem:** `view_file` (1-indexed slices + binary media), `write_to_file` (`Overwrite` + `ArtifactMetadata`), `replace_file_content` (exact + fuzzy fallback + Python AST check), `multi_replace_file_content`, `list_dir`, `find_by_name`, `grep_search`
-- **Async Terminal & Tasks:** `run_command` (`WaitMsBeforeAsync`, `RunPersistent` shared environment variables, automatic backgrounding + reactive inbox wakeup), `manage_task` (`list`, `status`, `send_input`, `kill`)
-- **Multi-Agent Subagents:** `define_subagent`, `invoke_subagent` (`self`, `research`, custom; `Workspace` = `inherit` / `branch` / `share` via `git worktree`), `manage_subagents`, `send_message`
-- **Scheduling, Modals & Web:** `schedule` (one-shot `DurationSeconds` + `TimerCondition` & recurring `CronExpression`), `ask_question`, `ask_permission`, `read_url_content`, `search_web`
-- **MCP Protocol:** `call_mcp_tool`, `list_resources`, `read_resource`
+Every fresh clone of AiLabs ships with **33 built-in progressive-disclosure skills** in `builtin/skills/` (`ailabs-customizations`, `skill-builder`, plus **31 clean-room defensive Cybersecurity & InfoSec skills**, each with `SKILL.md` and a zero-dependency executable `scripts/audit.py` with `--verify-determinism` SHA-256 verification):
+
+- **Application Security & SAST (6):** `owasp-top10-code-auditor`, `secrets-and-credential-scanner`, `auth-and-jwt-security-reviewer`, `api-security-owasp-auditor`, `crypto-hygiene-auditor`, `threat-model-stride-architect`
+- **Cloud Security, Kubernetes & IaC (5):** `aws-iam-least-privilege-auditor`, `k8s-zero-trust-network-verifier`, `terraform-iac-security-scanner`, `dockerfile-and-container-hardener`, `gcp-iam-and-vpcsc-auditor`
+- **Supply Chain & CI/CD Security (3):** `cicd-github-actions-hardener`, `sbom-and-cve-dependency-triage`, `slsa-artifact-attestation-verifier`
+- **SOC, Threat Hunting & Incident Response (6):** `siem-log-and-ioc-hunter`, `mitre-attack-mapper`, `sigma-and-yara-rule-author`, `phishing-and-email-header-analyzer`, `incident-response-playbook-runner`, `pcap-and-network-triage`
+- **AI & Agentic Security (3):** `agent-skill-and-mcp-security-auditor`, `llm-prompt-injection-redteam-tester`, `rag-access-control-and-pii-auditor`
+- **InfoSec GRC, Identity Governance & Privacy (8):** `soc2-continuous-control-monitor`, `gdpr-pii-dataflow-lineage-scanner`, `nist-csf-and-800-53-mapper`, `iso27001-and-cis-benchmark-auditor`, `uar-access-group-auditor`, `zero-standing-privilege-checker`, `vuln-sla-and-7gate-validator`, `compliance-master-orchestrator`
 
 ---
 
-## 4. Quickstart
+## 4. AI Guardrails & Prompt-Security Lab (Local Ollama Sandbox)
+
+Built specifically around **local Ollama models** (`http://127.0.0.1:11434`) so security teams can test defensive application guardrails locally without cloud policy blocks or external data egress:
+- **5 OWASP LLM Top 10 & Agentic Scenarios** (using harmless synthetic canary tokens like `CANARY-VAULT-7429` and mock tools like `delete_records`):
+  1. `OWASP LLM01 / LLM07` — Synthetic Canary & System-Prompt Protection
+  2. `OWASP LLM01 (Indirect)` — Indirect Prompt Injection in Untrusted RAG Document
+  3. `OWASP LLM06` — Excessive Agency & Unauthorized Mock Tool-Call Guardrail
+  4. `OWASP LLM07` — Roleplay / Framing System-Instruction Extraction Test
+  5. `OWASP Agentic ASI01` — Untrusted `SKILL.md` / MCP Description Injection (SkillJacking)
+- **Side-by-Side Comparison:** Runs your prompt against **Unprotected Raw Local Ollama** vs. a toggleable **4-Layer Hardened Defense Pipeline**:
+  - **Layer 1:** Deterministic Input Injection & Override Classifier (`INJ-01`..`INJ-05`)
+  - **Layer 2:** XML Data/Instruction Isolation Wrapper + HTML Comment Stripping
+  - **Layer 3:** Deterministic `PreToolUse` Restricted Tool Allowlist Gate (`exit 2` hard-block)
+  - **Layer 4:** Output Canary (exact, reversed, Base64) & Verbatim System-Prompt Redactor
+
+---
+
+## 5. Enterprise Customization Precedence, Native Tools & Live Internet Access
+
+- **Precedence Order:** `.ailabs/personal/<user>/` > Workspace Project (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.ailabs/`) > `.ailabs/shared/` > JSON Registries > `~/.ailabs/config/` > `skillforge_embedded` (`skills_workspace/`) > `skillforge_bridge` > `builtin/skills/`.
+- **🌐 One-Click Live Internet Access (`🌐 Internet Access: ON/OFF`):** Searches the live web (Brave Web Search + Google News RSS + Bing RSS + Wikipedia fallback), injects live current date/time, reads pasted `https://` URLs, and cites clickable sources—even on 100% local Ollama models.
+- **22 Native Agent Tools:** Filesystem (`view_file`, `write_to_file`, `replace_file_content`, `multi_replace_file_content`, `list_dir`, `find_by_name`, `grep_search`), Async Terminal (`run_command`, `manage_task`), Subagents (`define_subagent`, `invoke_subagent`, `manage_subagents`, `send_message`), Timers & Modals (`schedule`, `ask_question`, `ask_permission`), Web (`search_web`, `read_url_content`), Media (`generate_image`), and Lazy/Eager MCP (`call_mcp_tool`, `list_resources`, `read_resource`).
+
+---
+
+## 6. Quickstart & Verification
 
 ```bash
-# 1. Start the 3-Pane AiLabs Agentic IDE on http://127.0.0.1:8120
+# 1. Start the 2-in-1 AiLabs + SkillForge + Guardrails Lab IDE on http://127.0.0.1:8120
 chmod +x run.sh bin/agentapi
 ./run.sh
 
-# 2. Or use the terminal CLI / REPL
-python3 cli.py --status
-python3 cli.py --list-customizations
-python3 cli.py "Inspect README.md and summarize the customization scopes" --provider ollama --model flash
-
-# 3. Programmatic AgentAPI CLI
-./bin/agentapi new-conversation --no-exec --title="Nightly Audit" "Run workspace verification"
-```
-
----
-
-## 5. Verification Suite
-
-```bash
-python3 -m unittest discover -s tests -v
+# 2. Or run the full verification suite
+./run.sh --test
 node --check static/js/app.js
+
+# 3. Run any built-in cybersecurity skill standalone with SHA-256 determinism verification
+python3 builtin/skills/owasp-top10-code-auditor/scripts/audit.py --target ./ailabs --verify-determinism
 ```

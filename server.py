@@ -26,9 +26,11 @@ from ailabs.brain import (
     save_conversation_metadata,
 )
 from ailabs.customizations import discover_all_customizations, save_customization_item
+from ailabs.guardrails_lab import list_guardrail_scenarios, run_guardrail_evaluation
 from ailabs.mcp_hub import sync_mcp_servers
 from ailabs.providers import get_model_house_status, update_model_house_settings
 from ailabs.sidecars import create_or_update_sidecar, list_sidecars, reconcile_sidecars
+from ailabs.skillforge_mount import handle_skillforge_delete, handle_skillforge_get, handle_skillforge_post
 from ailabs.tools import get_active_subagents, get_background_tasks, get_native_tool_declarations
 
 ROOT_DIR = Path(__file__).resolve().parent
@@ -47,7 +49,7 @@ class AiLabsRequestHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(raw)))
         self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
         self.end_headers()
         self.wfile.write(raw)
@@ -62,7 +64,7 @@ class AiLabsRequestHandler(BaseHTTPRequestHandler):
     def do_OPTIONS(self) -> None:  # noqa: N802
         self.send_response(HTTPStatus.NO_CONTENT)
         self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
         self.end_headers()
 
@@ -85,6 +87,8 @@ class AiLabsRequestHandler(BaseHTTPRequestHandler):
                     "native_tools_count": len(get_native_tool_declarations()),
                     "slash_commands": list(SLASH_COMMANDS.keys()),
                     "conversations_count": len(list_conversations()),
+                    "skillforge_embedded": True,
+                    "guardrails_lab": True,
                 }
             )
             return
@@ -189,6 +193,13 @@ class AiLabsRequestHandler(BaseHTTPRequestHandler):
             self.wfile.write(raw)
             return
 
+        if route == "/api/guardrails-lab/scenarios":
+            self._send_json(list_guardrail_scenarios())
+            return
+
+        if handle_skillforge_get(self, route, qs):
+            return
+
         # Serve static UI files
         if route in ("/", "/index.html"):
             target_file = STATIC_DIR / "index.html"
@@ -288,6 +299,10 @@ class AiLabsRequestHandler(BaseHTTPRequestHandler):
             self._send_json(live_web_search(q, domain=dom, max_results=int(body.get("max_results") or 5)))
             return
 
+        if route == "/api/guardrails-lab/run":
+            self._send_json(run_guardrail_evaluation(body))
+            return
+
         if route == "/api/chat":
             cid = str(body.get("conversation_id") or "").strip()
             if not cid:
@@ -305,7 +320,18 @@ class AiLabsRequestHandler(BaseHTTPRequestHandler):
             self._send_json(res)
             return
 
+        if handle_skillforge_post(self, route, body):
+            return
+
         self._send_json({"error": f"Unknown POST route: {route}"}, status=HTTPStatus.NOT_FOUND)
+
+    def do_DELETE(self) -> None:  # noqa: N802
+        parsed = urlparse(self.path)
+        route = parsed.path
+        qs = parse_qs(parsed.query)
+        if handle_skillforge_delete(self, route, qs):
+            return
+        self._send_json({"error": f"Unknown DELETE route: {route}"}, status=HTTPStatus.NOT_FOUND)
 
 
 def create_server(host: str = "127.0.0.1", port: int = 8120) -> ThreadingHTTPServer:

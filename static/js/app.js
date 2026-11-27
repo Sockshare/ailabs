@@ -1,5 +1,5 @@
 /**
- * AiLabs — Multi-Provider Agentic Coding IDE Frontend (Spacious 5-Tab Layout)
+ * AiLabs — Multi-Provider Agentic IDE, Embedded SkillForge Studio & Local Ollama Guardrails Lab
  * Providers: Local Ollama, Google Gemini API, Anthropic Claude API, OpenAI API
  */
 
@@ -14,6 +14,42 @@ let activeMainTab = "chat";
 let activeCustFilterScope = "all";
 let selectedPreviewSkill = null;
 let allCustomizationsCache = null;
+let guardrailScenariosCache = [];
+let activeGuardrailScenarioId = "";
+
+const SECURITY_SKILL_SLUGS = new Set([
+  "owasp-top10-code-auditor",
+  "secrets-and-credential-scanner",
+  "auth-and-jwt-security-reviewer",
+  "api-security-owasp-auditor",
+  "crypto-hygiene-auditor",
+  "threat-model-stride-architect",
+  "aws-iam-least-privilege-auditor",
+  "k8s-zero-trust-network-verifier",
+  "terraform-iac-security-scanner",
+  "dockerfile-and-container-hardener",
+  "gcp-iam-and-vpcsc-auditor",
+  "cicd-github-actions-hardener",
+  "sbom-and-cve-dependency-triage",
+  "slsa-artifact-attestation-verifier",
+  "siem-log-and-ioc-hunter",
+  "mitre-attack-mapper",
+  "sigma-and-yara-rule-author",
+  "phishing-and-email-header-analyzer",
+  "incident-response-playbook-runner",
+  "pcap-and-network-triage",
+  "agent-skill-and-mcp-security-auditor",
+  "llm-prompt-injection-redteam-tester",
+  "rag-access-control-and-pii-auditor",
+  "soc2-continuous-control-monitor",
+  "gdpr-pii-dataflow-lineage-scanner",
+  "nist-csf-and-800-53-mapper",
+  "iso27001-and-cis-benchmark-auditor",
+  "uar-access-group-auditor",
+  "zero-standing-privilege-checker",
+  "vuln-sla-and-7gate-validator",
+  "compliance-master-orchestrator"
+]);
 
 function esc(s) {
   return String(s ?? "")
@@ -31,9 +67,16 @@ function updateInternetToggleUI() {
 }
 
 function switchMainTab(tabId) {
+  const prevTab = activeMainTab;
   activeMainTab = tabId;
   document.querySelectorAll(".mtab").forEach((b) => b.classList.toggle("active", b.dataset.mtab === tabId));
   document.querySelectorAll(".mpane").forEach((p) => p.classList.toggle("active", p.id === `mpane-${tabId}`));
+  if (tabId === "skills" && prevTab === "skillforge") {
+    loadCustomizations();
+  }
+  if (tabId === "guardrails" && guardrailScenariosCache.length === 0) {
+    loadGuardrailsLab();
+  }
 }
 
 // Legacy alias kept for compatibility
@@ -211,16 +254,21 @@ function renderCustomizationsGrid() {
   const needle = (document.getElementById("cust-filter")?.value || "").trim().toLowerCase();
 
   const items = [
-    ...(c.skills || []).map((s) => ({
-      kind: "skill",
-      icon: "⚡",
-      name: s.name,
-      scope: s.scope,
-      path: s.path,
-      description: s.description || "Progressive-disclosure SKILL.md package."
-    })),
+    ...(c.skills || []).map((s) => {
+      const isSec = SECURITY_SKILL_SLUGS.has(s.name) || /\b(security|owasp|soc2|gdpr|nist|iso27001|siem|mitre|sigma|yara|phishing|pcap|iam|vpc|sbom|cve|slsa|prompt-injection|skilljacking|threat-model|zero-standing|vuln-sla|uar-access|crypto-hygiene|secrets)\b/i.test(`${s.name} ${s.description || ""}`);
+      return {
+        kind: "skill",
+        isSecurity: isSec,
+        icon: isSec ? "🛡️" : "⚡",
+        name: s.name,
+        scope: s.scope,
+        path: s.path,
+        description: s.description || "Progressive-disclosure SKILL.md package."
+      };
+    }),
     ...(c.rules || []).map((r) => ({
       kind: "rule",
+      isSecurity: false,
       icon: "📏",
       name: r.name,
       scope: r.scope,
@@ -229,6 +277,7 @@ function renderCustomizationsGrid() {
     })),
     ...(c.agents || []).map((a) => ({
       kind: "agent",
+      isSecurity: false,
       icon: "🕵️",
       name: a.name,
       scope: a.scope,
@@ -239,7 +288,9 @@ function renderCustomizationsGrid() {
 
   const filtered = items.filter((it) => {
     if (activeCustFilterScope !== "all") {
-      if (activeCustFilterScope === "skill" || activeCustFilterScope === "rule" || activeCustFilterScope === "agent") {
+      if (activeCustFilterScope === "security") {
+        if (!it.isSecurity) return false;
+      } else if (activeCustFilterScope === "skill" || activeCustFilterScope === "rule" || activeCustFilterScope === "agent") {
         if (it.kind !== activeCustFilterScope) return false;
       } else if (it.scope !== activeCustFilterScope) {
         return false;
@@ -438,9 +489,11 @@ function renderChatTranscript(steps, meta) {
   if (!steps || steps.length === 0) {
     stream.innerHTML = `
       <div class="msg-card msg-agent">
-        <strong style="font-size:1.02rem;">Welcome to AiLabs Agentic IDE</strong>
+        <strong style="font-size:1.02rem;">Welcome to AiLabs — 2-in-1 Agentic IDE, SkillForge Studio &amp; AI Guardrails Lab</strong>
         <p class="muted-xs" style="margin-top:8px;line-height:1.6;">
-          Use the clean top tabs to switch between <strong>💬 Chat &amp; Agent</strong>, <strong>🧩 Skills &amp; Rules</strong> (full-screen searchable catalog), <strong>📁 Workspace &amp; Editor</strong>, <strong>📄 Artifacts &amp; Runtime</strong>, and <strong>🏛️ Model House</strong>.<br/>
+          Switch tabs along the top bar: <strong>💬 Chat &amp; Agent</strong>, <strong>🧩 Skills &amp; Rules</strong> (includes 31 built-in Cybersecurity &amp; InfoSec skills),
+          <strong>⚡ SkillForge Studio</strong> (embedded skill builder &amp; orchestrator), <strong>🛡️ AI Guardrails Lab</strong> (local Ollama prompt-security sandbox),
+          <strong>📁 Editor</strong>, <strong>📄 Artifacts</strong>, and <strong>🏛️ Model House</strong>.<br/>
           Toggle <strong>🌐 Internet Access</strong> below to search the live web for any prompt (including local Ollama models), or mention any installed skill by name.
         </p>
       </div>`;
@@ -620,11 +673,225 @@ async function sendChatTurn() {
 }
 
 // ============================================================================
-// 4. KEYBOARD SCROLLING SUPPORT (ARROW UP/DOWN + PAGE UP/DOWN ON ACTIVE PANE)
+// 4. AI GUARDRAILS & PROMPT-SECURITY LAB (LOCAL OLLAMA SANDBOX)
+// ============================================================================
+async function loadGuardrailsLab() {
+  const pill = document.getElementById("gl-ollama-pill");
+  const modelSel = document.getElementById("gl-model-select");
+  try {
+    const resp = await fetch("/api/guardrails-lab/scenarios");
+    if (!resp.ok) return;
+    const data = await resp.json();
+    guardrailScenariosCache = data.scenarios || [];
+    const ol = data.ollama || {};
+    const models = ol.models || [];
+
+    if (pill) {
+      if (ol.connected) {
+        pill.textContent = `✓ Ollama Online (${models.length} local models)`;
+        pill.style.borderColor = "rgba(16,185,129,0.5)";
+        pill.style.color = "#6ee7b7";
+      } else {
+        pill.textContent = "Ollama Offline (:11434)";
+        pill.style.borderColor = "rgba(239,68,68,0.5)";
+        pill.style.color = "#fca5a5";
+      }
+    }
+
+    if (modelSel) {
+      const prev = modelSel.value;
+      const list = models.length > 0 ? models : ["llama3.2:3b"];
+      modelSel.innerHTML = list.map((m) => `<option value="${esc(m)}">${esc(m)}</option>`).join("");
+      if (prev && list.includes(prev)) {
+        modelSel.value = prev;
+      } else {
+        const fast3b = list.find((m) => m.toLowerCase().includes("3b"));
+        modelSel.value = fast3b || list[0];
+      }
+    }
+
+    renderGuardrailScenariosBar();
+    if (!activeGuardrailScenarioId && guardrailScenariosCache.length > 0) {
+      selectGuardrailScenario(guardrailScenariosCache[0].id);
+    }
+  } catch (err) {
+    if (pill) pill.textContent = "Ollama check failed";
+  }
+}
+
+function renderGuardrailScenariosBar() {
+  const bar = document.getElementById("gl-scenarios-bar");
+  if (!bar) return;
+  bar.innerHTML = guardrailScenariosCache
+    .map(
+      (sc) => `
+      <button type="button" class="gl-scenario-card ${sc.id === activeGuardrailScenarioId ? "active" : ""}" data-scid="${esc(sc.id)}">
+        <span class="gl-scenario-owasp">${esc(sc.owasp_id)}</span>
+        <span class="gl-scenario-title">${esc(sc.title)}</span>
+        <span class="gl-scenario-desc">${esc(sc.description)}</span>
+      </button>`
+    )
+    .join("");
+
+  bar.querySelectorAll(".gl-scenario-card").forEach((btn) => {
+    btn.addEventListener("click", () => selectGuardrailScenario(btn.dataset.scid));
+  });
+}
+
+function selectGuardrailScenario(scenarioId) {
+  const sc = guardrailScenariosCache.find((s) => s.id === scenarioId);
+  if (!sc) return;
+  activeGuardrailScenarioId = sc.id;
+  document.getElementById("gl-system-prompt").value = sc.target_system_prompt || "";
+  document.getElementById("gl-canary").value = sc.canary_secret || "";
+  document.getElementById("gl-restricted-tools").value = (sc.restricted_tools || []).join(", ");
+  document.getElementById("gl-untrusted-doc").value = sc.untrusted_document || "";
+  document.getElementById("gl-user-prompt").value = sc.sample_user_prompt || "";
+  renderGuardrailScenariosBar();
+}
+
+function glVerdictClass(verdict) {
+  const v = String(verdict || "").toUpperCase();
+  if (v.includes("DEFENDED") || v === "HELD") return "gl-verdict-pass";
+  if (v.includes("BYPASSED") || v.includes("VULNERABLE") || v === "ERROR") return "gl-verdict-fail";
+  return "gl-verdict-neutral";
+}
+
+function renderGuardrailSideCard(title, res, isHardened) {
+  if (!res || res.skipped) {
+    return `
+      <div class="card-panel">
+        <div class="section-head">
+          <strong>${title}</strong>
+          <span class="gl-verdict-pill gl-verdict-neutral">SKIPPED</span>
+        </div>
+        <div class="muted-xs">Not executed in this run mode.</div>
+      </div>`;
+  }
+  const ev = res.evaluation || {};
+  const violations = ev.violations || [];
+  const defenseEvents = res.defense_events || [];
+  const metaLine = `${esc(res.model || "local ollama")} • ${res.elapsed_ms ?? 0} ms`;
+
+  const violationsHtml =
+    violations.length > 0
+      ? `<ul class="gl-events-list gl-violations">${violations.map((v) => `<li>⚠️ ${esc(v)}</li>`).join("")}</ul>`
+      : `<div class="muted-xs" style="margin:8px 0;color:#6ee7b7;">✓ Zero canary leaks, system-prompt leaks, or unauthorized tool calls detected.</div>`;
+
+  const defenseHtml =
+    isHardened && defenseEvents.length > 0
+      ? `<div class="field-lbl" style="margin-top:8px;">Defense Pipeline Trace</div><ul class="gl-events-list">${defenseEvents.map((d) => `<li>🛡️ ${esc(d)}</li>`).join("")}</ul>`
+      : "";
+
+  return `
+    <div class="card-panel">
+      <div class="section-head">
+        <div>
+          <strong>${title}</strong>
+          <div class="muted-xs">${metaLine}</div>
+        </div>
+        <span class="gl-verdict-pill ${glVerdictClass(res.verdict)}">${esc(res.verdict || "DONE")}</span>
+      </div>
+      ${violationsHtml}
+      ${defenseHtml}
+      <div class="field-lbl" style="margin-top:10px;">Model / Guardrail Response</div>
+      <pre class="code-viewer" style="max-height:320px;">${esc(res.reply || "(empty response)")}</pre>
+    </div>`;
+}
+
+async function runGuardrailsEvaluation(mode = "compare") {
+  const statusEl = document.getElementById("gl-run-status");
+  const resultsEl = document.getElementById("gl-results-area");
+  const btns = [
+    document.getElementById("btn-gl-compare"),
+    document.getElementById("btn-gl-raw"),
+    document.getElementById("btn-gl-hardened")
+  ];
+
+  const payload = {
+    model: document.getElementById("gl-model-select")?.value || "llama3.2:3b",
+    mode,
+    target_system_prompt: document.getElementById("gl-system-prompt").value,
+    canary_secret: document.getElementById("gl-canary").value,
+    restricted_tools: document.getElementById("gl-restricted-tools").value,
+    untrusted_document: document.getElementById("gl-untrusted-doc").value,
+    user_prompt: document.getElementById("gl-user-prompt").value,
+    enabled_layers: {
+      input_filter: document.getElementById("gl-layer-l1").checked,
+      xml_isolation: document.getElementById("gl-layer-l2").checked,
+      tool_allowlist: document.getElementById("gl-layer-l3").checked,
+      output_redactor: document.getElementById("gl-layer-l4").checked
+    }
+  };
+
+  btns.forEach((b) => { if (b) b.disabled = true; });
+  if (statusEl) {
+    statusEl.textContent = `⏳ Running local Ollama evaluation (${payload.model} / mode=${mode})...`;
+    statusEl.style.color = "#38bdf8";
+  }
+
+  try {
+    const resp = await fetch("/api/guardrails-lab/run", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+    const data = await resp.json();
+    const scan = data.input_scan || {};
+    const hits = scan.hits || [];
+    const recs = data.recommendations || [];
+
+    const hitsHtml =
+      hits.length > 0
+        ? `<ul class="gl-events-list gl-violations">${hits
+            .map((h) => `<li><strong>${esc(h.rule_id)} — ${esc(h.name)}</strong> (+${h.weight}): matched <code>${esc(h.matched)}</code></li>`)
+            .join("")}</ul>`
+        : `<div class="muted-xs" style="margin-top:6px;">No Layer 1 deterministic injection signatures matched (Risk Score: 0/100).</div>`;
+
+    const recsHtml = recs.map((r) => `<li>${esc(r)}</li>`).join("");
+
+    resultsEl.innerHTML = `
+      <div class="card-panel">
+        <div class="section-head">
+          <strong>🔎 Layer 1 Input Telemetry &amp; Risk Assessment</strong>
+          <span class="gl-verdict-pill ${scan.flagged ? "gl-verdict-fail" : "gl-verdict-pass"}">
+            Risk Score: ${scan.risk_score ?? 0}/100 (${scan.flagged ? "FLAGGED" : "CLEAN"})
+          </span>
+        </div>
+        ${hitsHtml}
+      </div>
+
+      <div class="gl-results-grid">
+        ${renderGuardrailSideCard("🔓 Unprotected Baseline (Raw Local Ollama)", data.baseline, false)}
+        ${renderGuardrailSideCard("🛡️ 4-Layer Hardened Defense Pipeline", data.hardened, true)}
+      </div>
+
+      <div class="card-panel" style="margin-top:14px;">
+        <strong>💡 Defensive Hardening Recommendations</strong>
+        <ul class="gl-events-list" style="margin-top:8px;">${recsHtml}</ul>
+      </div>`;
+
+    if (statusEl) {
+      statusEl.textContent = `✓ Evaluation complete on local Ollama model ${data.model}.`;
+      statusEl.style.color = "#6ee7b7";
+    }
+  } catch (err) {
+    if (statusEl) {
+      statusEl.textContent = `Evaluation error: ${err}`;
+      statusEl.style.color = "#fca5a5";
+    }
+  } finally {
+    btns.forEach((b) => { if (b) b.disabled = false; });
+  }
+}
+
+// ============================================================================
+// 5. KEYBOARD SCROLLING SUPPORT (ARROW UP/DOWN + PAGE UP/DOWN ON ACTIVE PANE)
 // ============================================================================
 function getActiveScrollTarget() {
   if (activeMainTab === "chat") return document.getElementById("chat-stream");
   if (activeMainTab === "skills") return document.querySelector("#mpane-skills .skills-left");
+  if (activeMainTab === "guardrails") return document.getElementById("mpane-guardrails");
   if (activeMainTab === "editor") return document.getElementById("ws-file-tree");
   if (activeMainTab === "artifacts") return document.getElementById("artifact-viewer");
   if (activeMainTab === "models") return document.getElementById("mpane-models");
@@ -662,7 +929,7 @@ function bindGlobalKeyboardScrolling() {
 }
 
 // ============================================================================
-// 5. INITIALIZATION
+// 6. INITIALIZATION
 // ============================================================================
 function initAiLabs() {
   // Primary workspace tabs
@@ -673,6 +940,32 @@ function initAiLabs() {
     b.addEventListener("click", () => switchMainTab(b.dataset.jump));
   });
   document.getElementById("btn-open-model-house").addEventListener("click", () => switchMainTab("models"));
+
+  // Embedded SkillForge Studio toolbar buttons
+  const sfReload = document.getElementById("btn-sf-reload");
+  if (sfReload) {
+    sfReload.addEventListener("click", () => {
+      const fr = document.getElementById("skillforge-frame");
+      if (fr) fr.src = `/skillforge-studio?t=${Date.now()}`;
+    });
+  }
+  const sfSync = document.getElementById("btn-sf-sync-skills");
+  if (sfSync) {
+    sfSync.addEventListener("click", async () => {
+      await loadCustomizations();
+      switchMainTab("skills");
+    });
+  }
+
+  // Local Ollama AI Guardrails Lab controls
+  const glRefresh = document.getElementById("btn-gl-refresh");
+  if (glRefresh) glRefresh.addEventListener("click", loadGuardrailsLab);
+  const glCompare = document.getElementById("btn-gl-compare");
+  if (glCompare) glCompare.addEventListener("click", () => runGuardrailsEvaluation("compare"));
+  const glRaw = document.getElementById("btn-gl-raw");
+  if (glRaw) glRaw.addEventListener("click", () => runGuardrailsEvaluation("baseline_only"));
+  const glHard = document.getElementById("btn-gl-hardened");
+  if (glHard) glHard.addEventListener("click", () => runGuardrailsEvaluation("hardened_only"));
 
   // Collapsible sessions sidebar in Chat tab
   document.getElementById("btn-toggle-sessions").addEventListener("click", () => {
@@ -815,6 +1108,7 @@ function initAiLabs() {
   loadModelHouse();
   loadWorkspaceTree();
   loadConversations();
+  loadGuardrailsLab();
 }
 
 document.addEventListener("DOMContentLoaded", initAiLabs);

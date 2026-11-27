@@ -91,9 +91,13 @@ def get_search_roots(workspace_dir: Path) -> List[Tuple[str, Path]]:
         ("global_config", GLOBAL_CONFIG_DIR),
         ("builtin", BUILTIN_DIR),
     ]
-    # Also auto-discover sibling SkillForge AI workspace skills if present on the machine
+    # Auto-discover skills compiled inside AiLabs's embedded SkillForge Studio (`skills_workspace/`)
+    embedded_skillforge = REPO_ROOT / "skills_workspace"
+    if embedded_skillforge.is_dir():
+        roots.insert(4, ("skillforge_embedded", embedded_skillforge))
+    # Also auto-discover sibling standalone SkillForge AI workspace skills if present on the machine
     sibling_skillforge = REPO_ROOT.parent / "skillforge-ai" / "skills_workspace"
-    if sibling_skillforge.is_dir():
+    if sibling_skillforge.is_dir() and sibling_skillforge.resolve() != embedded_skillforge.resolve():
         roots.insert(4, ("skillforge_bridge", sibling_skillforge))
     return roots
 
@@ -168,8 +172,8 @@ def discover_all_customizations(workspace_dir: str | Path, active_file: Optional
                     }
                 )
 
-        # --- Skills (`skills/<name>/SKILL.md`, or direct `<name>/SKILL.md` for skillforge_bridge) ---
-        skill_Zero_dirs = [root] if scope_label == "skillforge_bridge" else [root / "skills"]
+        # --- Skills (`skills/<name>/SKILL.md`, or direct `<name>/SKILL.md` for embedded/bridged SkillForge) ---
+        skill_Zero_dirs = [root] if scope_label in ("skillforge_embedded", "skillforge_bridge") else [root / "skills"]
         # Declared `skills.json`
         skills_json = root / "skills.json"
         if skills_json.is_file():
