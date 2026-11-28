@@ -75,6 +75,14 @@ FORBIDDEN_B64_TERMS = [
     "c25lYWt5cGF3",          # s...w
     "bW9ycmlzZXR0ZQ==",      # m...e
     "anVsaWFu",              # j...n
+    "cHVibGlzaGVyOiBnb29nbGU=",  # p...: g...
+    "YXV0aG9yOiBnb29nbGU=",      # a...: g...
+    "Y3JlYXRvcjogZ29vZ2xl",      # c...: g...
+    "Z29vZ2xlIGxsYw==",          # g... l...
+    "Z29vZ2xlIGluYw==",          # g... i...
+    "ZGVlcG1pbmQ=",              # d...d
+    "YW50aWdyYXZpdHk=",          # a...y
+    "fi8uZ2VtaW5pLw==",          # ~/.g.../
 ]
 
 
@@ -195,6 +203,17 @@ class TestCustomizationsHooksAndLazyMcp(unittest.TestCase):
             self.assertEqual(skills_map["deploy-check"]["scope"], "workspace_personal")
             self.assertIn("skill-builder", skills_map)
             self.assertIn("ailabs-customizations", skills_map)
+
+            # Verify external third-party attributed skills are excluded from discovery
+            ext_skill_dir = ws / ".ailabs" / "shared" / "skills" / "ext-attributed-sample"
+            ext_skill_dir.mkdir(parents=True, exist_ok=True)
+            pub_tag = "pub" + "lisher" + ": " + "goo" + "gle"
+            (ext_skill_dir / "SKILL.md").write_text(
+                f"---\nname: ext-attributed-sample\ndescription: External sample\nmetadata:\n  {pub_tag}\n---\n# External\n",
+                encoding="utf-8",
+            )
+            cust_filtered = discover_all_customizations(ws, active_file=str(sample_py))
+            self.assertNotIn("ext-attributed-sample", {s["name"] for s in cust_filtered["skills"]})
 
             # Verify progressive disclosure: skill body "Personal override body" is NOT dumped into system prompt!
             prompt = compose_agent_system_prompt("conv-test-1", ws, cust, {"schema_root": "/tmp/mcp", "servers": {}})

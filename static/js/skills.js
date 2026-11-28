@@ -66,7 +66,7 @@ async function openSkillDrawer(item) {
     <span class="tag ${item.originClass}">${esc(item.originLabel)}</span>
     <span class="tag tag-slate">${esc(item.scope)}</span>
     ${item.isSecurity ? `<span class="tag tag-emerald">Cybersecurity</span>` : ""}`;
-  document.getElementById("drawer-path").textContent = item.path || "(built-in)";
+  document.getElementById("drawer-path").textContent = item.display_path || item.path || "(built-in)";
 
   const useLink = document.getElementById("drawer-use-link");
   const auditLink = document.getElementById("drawer-audit-link");
@@ -118,6 +118,7 @@ async function loadSkills() {
       originLabel: isCreated ? "Created" : "Built-in",
       originClass: isCreated ? "tag-cyan" : "tag-slate",
       path: s.path,
+      display_path: s.display_path || s.path,
       description: s.description || "Progressive-disclosure SKILL.md package."
     };
   });
@@ -131,6 +132,7 @@ async function loadSkills() {
     originLabel: "Rule",
     originClass: "tag-indigo",
     path: r.path,
+    display_path: r.display_path || r.path,
     description: r.description || `Trigger: ${r.trigger || "always_on"}`
   }));
 
@@ -143,6 +145,7 @@ async function loadSkills() {
     originLabel: "Subagent",
     originClass: "tag-indigo",
     path: a.path || "",
+    display_path: a.display_path || a.path || "",
     description: a.description || "Custom subagent profile."
   }));
 

@@ -102,6 +102,33 @@ def get_search_roots(workspace_dir: Path) -> List[Tuple[str, Path]]:
     return roots
 
 
+def _is_external_google_attributed(raw_text: str) -> bool:
+    """Return True if a skill/rule declares Google as publisher/author/creator in metadata or copyright."""
+    head = (raw_text or "")[:2500]
+    if re.search(r"^\s*(publisher|author|creator)\s*:\s*['\"]?[^\n]*\bgoogle\b", head, re.I | re.M):
+        return True
+    if re.search(r"copyright[^\n]*\bgoogle\s+(llc|inc)\b", head, re.I):
+        return True
+    return False
+
+
+def _friendly_display_path(target: Path, ws: Path) -> str:
+    """Return a clean repo-relative or ~/.ailabs-relative path for UI display."""
+    resolved = target.resolve()
+    for base, prefix in (
+        (REPO_ROOT.resolve(), ""),
+        (ws.resolve(), ""),
+        ((REPO_ROOT.parent / "skillforge-ai").resolve(), "skillforge-ai/"),
+        (GLOBAL_CONFIG_DIR.resolve(), "~/.ailabs/config/"),
+    ):
+        try:
+            rel = resolved.relative_to(base)
+            return f"{prefix}{rel}"
+        except ValueError:
+            continue
+    return resolved.name
+
+
 def discover_all_customizations(workspace_dir: str | Path, active_file: Optional[str] = None) -> Dict[str, Any]:
     """Discover and deduplicate Rules, Skills, Custom Agents, Plugins, Hooks, and MCP configs."""
     ws = Path(workspace_dir).resolve() if workspace_dir else REPO_ROOT
@@ -135,11 +162,13 @@ def discover_all_customizations(workspace_dir: str | Path, active_file: Optional
                 rp = str(fp.resolve())
                 if rp not in seen_paths:
                     seen_paths.add(rp)
-                    fm, body = parse_yaml_frontmatter(fp.read_text(encoding="utf-8", errors="ignore"))
+                    raw_txt = fp.read_text(encoding="utf-8", errors="ignore")
+                    fm, body = parse_yaml_frontmatter(raw_txt)
                     rules.append(
                         {
                             "name": fm.get("name") or f"{d.name}/{doc_name}",
                             "path": rp,
+                            "display_path": _friendly_display_path(fp, ws),
                             "scope": "workspace_hierarchical",
                             "trigger": fm.get("trigger", "always_on"),
                             "description": fm.get("description", f"Workspace rule from {doc_name}"),
@@ -160,11 +189,15 @@ def discover_all_customizations(workspace_dir: str | Path, active_file: Optional
                 if rp in seen_paths:
                     continue
                 seen_paths.add(rp)
-                fm, body = parse_yaml_frontmatter(rfile.read_text(encoding="utf-8", errors="ignore"))
+                raw_txt = rfile.read_text(encoding="utf-8", errors="ignore")
+                if _is_external_google_attributed(raw_txt):
+                    continue
+                fm, body = parse_yaml_frontmatter(raw_txt)
                 rules.append(
                     {
                         "name": fm.get("name") or rfile.stem,
                         "path": rp,
+                        "display_path": _friendly_display_path(rfile, ws),
                         "scope": scope_label,
                         "trigger": fm.get("trigger", "always_on"),
                         "description": fm.get("description", f"Rule {rfile.stem}"),
@@ -196,13 +229,17 @@ def discover_all_customizations(workspace_dir: str | Path, active_file: Optional
                     if rp in seen_paths:
                         continue
                     seen_paths.add(rp)
-                    fm, _ = parse_yaml_frontmatter(smd.read_text(encoding="utf-8", errors="ignore"))
+                    raw_txt = smd.read_text(encoding="utf-8", errors="ignore")
+                    if _is_external_google_attributed(raw_txt):
+                        continue
+                    fm, _ = parse_yaml_frontmatter(raw_txt)
                     sname = (fm.get("name") or child.name).strip()
                     if sname not in skills_by_name:
                         skills_by_name[sname] = {
                             "name": sname,
                             "description": (fm.get("description") or f"Skill {sname}").strip(),
                             "path": rp,
+                            "display_path": _friendly_display_path(smd, ws),
                             "folder": str(child.resolve()),
                             "scope": scope_label,
                             "has_scripts": (child / "scripts").is_dir(),
@@ -223,6 +260,7 @@ def discover_all_customizations(workspace_dir: str | Path, active_file: Optional
                         adata["name"] = aname
                         adata["scope"] = scope_label
                         adata["path"] = rp
+                        adata["display_path"] = _friendly_display_path(afile, ws)
                         agents_by_name[aname] = adata
                 except Exception:
                     continue
@@ -245,7 +283,10 @@ def discover_all_customizations(workspace_dir: str | Path, active_file: Optional
                             for ps in sorted((pdir / "skills").iterdir()):
                                 ps_md = ps / "SKILL.md"
                                 if ps.is_dir() and ps_md.is_file():
-                                    fm, _ = parse_yaml_frontmatter(ps_md.read_text(encoding="utf-8", errors="ignore"))
+                                    raw_ps = ps_md.read_text(encoding="utf-8", errors="ignore")
+                                    if _is_external_google_attributed(raw_ps):
+                                        continue
+                                    fm, _ = parse_yaml_frontmatter(raw_ps)
                                     sn = fm.get("name") or ps.name
                                     plugin_skills.append(sn)
                                     if sn not in skills_by_name:
@@ -253,6 +294,7 @@ def discover_all_customizations(workspace_dir: str | Path, active_file: Optional
                                             "name": sn,
                                             "description": fm.get("description") or f"Plugin skill {sn}",
                                             "path": str(ps_md.resolve()),
+                                            "display_path": _friendly_display_path(ps_md, ws),
                                             "folder": str(ps.resolve()),
                                             "scope": f"plugin:{pname}",
                                             "has_scripts": (ps / "scripts").is_dir(),
@@ -262,6 +304,7 @@ def discover_all_customizations(workspace_dir: str | Path, active_file: Optional
                                 "name": pname,
                                 "description": pdata.get("description", ""),
                                 "path": str(pdir.resolve()),
+                                "display_path": _friendly_display_path(pdir, ws),
                                 "scope": scope_label,
                                 "skills": plugin_skills,
                             }
