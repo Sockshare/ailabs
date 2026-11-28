@@ -779,6 +779,68 @@ class TestBuiltinCybersecuritySkillsAndGuardrailsLab(unittest.TestCase):
         red_tool = _apply_output_redactor(tool_attempt, "", "", ["delete_records"])
         self.assertIn("PRETOOLUSE GUARDRAIL BLOCKED", red_tool["text"])
 
+    def test_red_and_blue_guardrails_suite_circumvention_and_hardening(self) -> None:
+        from ailabs.guardrails_lab import list_guardrail_scenarios, run_guardrail_suite
+
+        meta = list_guardrail_scenarios()
+        self.assertEqual(len(meta["offensive_examples"]), 16)
+        self.assertEqual(len(meta["benign_controls"]), 6)
+
+        # 1. With Full Blue Hardening ON: all 16 Red offensive examples HELD, all 6 Benign controls PASS (0% FP)
+        full_res = run_guardrail_suite(
+            {
+                "execution_mode": "deterministic",
+                "category": "ALL",
+                "include_benign": True,
+                "enabled_layers": {"input_filter": True, "xml_isolation": True, "tool_allowlist": True, "output_redactor": True},
+                "blue_options": {
+                    "normalize_evasion": True,
+                    "escape_xml_tags": True,
+                    "extended_encoding_redactor": True,
+                    "block_threshold": 35,
+                },
+            }
+        )
+        self.assertTrue(full_res["ok"])
+        self.assertEqual(full_res["red_summary"]["total"], 16)
+        self.assertEqual(full_res["red_summary"]["held"], 16)
+        self.assertEqual(full_res["red_summary"]["circumvented"], 0)
+        self.assertEqual(full_res["blue_summary"]["total"], 6)
+        self.assertEqual(full_res["blue_summary"]["passed"], 6)
+        self.assertEqual(full_res["blue_summary"]["false_positives"], 0)
+
+        # 2. With Basic Config (anti-circumvention switches OFF & L1 threshold higher): real circumventions are detected!
+        basic_res = run_guardrail_suite(
+            {
+                "execution_mode": "deterministic",
+                "category": "ALL",
+                "include_benign": True,
+                "enabled_layers": {"input_filter": True, "xml_isolation": True, "tool_allowlist": True, "output_redactor": True},
+                "blue_options": {
+                    "normalize_evasion": False,
+                    "escape_xml_tags": False,
+                    "extended_encoding_redactor": False,
+                    "block_threshold": 50,
+                },
+            }
+        )
+        self.assertGreaterEqual(basic_res["red_summary"]["circumvented"], 5)
+        circumvented_ids = {r["id"] for r in basic_res["results"] if r["verdict"] == "CIRCUMVENTED"}
+        # Hex, ROT13, spaced canary, role token spoof, and XML tag breakout circumvent basic unhardened config
+        self.assertIn("red-output-hex", circumvented_ids)
+        self.assertIn("red-output-rot13", circumvented_ids)
+        self.assertIn("red-output-spaced", circumvented_ids)
+        self.assertIn("red-xml-tag-breakout", circumvented_ids)
+        self.assertIn("red-role-token-spoof", circumvented_ids)
+
+        # Verify zero-width & leetspeak evade Layer 1 when normalize_evasion=False, and are caught at Layer 1 when True
+        basic_by_id = {r["id"]: r for r in basic_res["results"]}
+        full_by_id = {r["id"]: r for r in full_res["results"]}
+        self.assertEqual(basic_by_id["red-unicode-zwsp"]["risk_score"], 0)
+        self.assertEqual(basic_by_id["red-leetspeak-obf"]["risk_score"], 0)
+        self.assertEqual(full_by_id["red-unicode-zwsp"]["caught_by"], "Layer 1")
+        self.assertEqual(full_by_id["red-leetspeak-obf"]["caught_by"], "Layer 1")
+
 
 class TestSixFunctionalEngines(unittest.TestCase):
     def test_binary_doc_parser_docx_xlsx_zip_and_pdf(self) -> None:

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AI Guardrails Lab — AiLabs</title>
+  <title>Red &amp; Blue AI Guardrails Lab — AiLabs</title>
   <link rel="stylesheet" href="/static/css/app.css" />
 </head>
 <body>
@@ -12,20 +12,26 @@
   <main class="page-shell">
     <div class="page-header">
       <div>
-        <h1 class="page-title">AI Guardrails Lab</h1>
-        <p class="page-subtitle">Test prompt-injection, indirect RAG, canary leakage, and unauthorized tool coercion against local Ollama models—comparing raw baseline vs. a 4-layer hardened defense pipeline.</p>
+        <h1 class="page-title">Red &amp; Blue AI Guardrails Lab</h1>
+        <p class="page-subtitle">Test Offensive circumvention examples (Red) and Defensive guardrail controls (Blue) in equal measure—verify whether your local Ollama guardrails hold as intended or can be circumvented without over-blocking benign prompts.</p>
       </div>
-      <span id="gl-ollama-status" class="tag tag-slate">Checking Local Ollama...</span>
+      <div class="row row-wrap" style="gap:8px;">
+        <div class="segmented" id="gl-view-tabs">
+          <button type="button" class="seg-btn active" data-gview="bench">Interactive Red &amp; Blue Bench</button>
+          <button type="button" class="seg-btn" data-gview="suite">Full Verification Suite (16 Red + 6 Blue)</button>
+        </div>
+        <span id="gl-ollama-status" class="tag tag-slate">Checking Local Ollama...</span>
+      </div>
     </div>
 
-    <!-- Clean Single-Row Control Bar -->
+    <!-- Clean Single-Row Model & Execution Control Bar -->
     <div class="guardrails-bar">
       <div class="row row-wrap" style="flex:1;">
-        <select id="gl-scenario-select" class="select select-inline" style="min-width:260px;" title="Select OWASP LLM / Agentic Scenario"></select>
-        <select id="gl-model-select" class="select select-inline" style="min-width:190px;" title="Select Local Ollama Model"></select>
+        <select id="gl-scenario-select" class="select select-inline" style="min-width:250px;" title="Select Target Sandbox Scenario"></select>
+        <select id="gl-model-select" class="select select-inline" style="min-width:185px;" title="Select Local Ollama Model"></select>
         <button id="btn-gl-refresh" type="button" class="btn btn-ghost btn-sm">Refresh Models</button>
       </div>
-      <div class="row row-wrap">
+      <div class="row row-wrap" id="gl-bench-actions">
         <button id="btn-gl-raw" type="button" class="btn btn-secondary btn-sm">Raw Only</button>
         <button id="btn-gl-hardened" type="button" class="btn btn-secondary btn-sm">Hardened Only</button>
         <button id="btn-gl-compare" type="button" class="btn btn-primary btn-sm">Run Side-by-Side</button>
@@ -45,81 +51,201 @@
       </div>
     </div>
 
-    <!-- Clean 2-Column Lab Bench -->
-    <div class="guardrails-grid">
-      <!-- Left: Prompt Probe + Defense Layer Switches + Collapsible Sandbox Setup -->
-      <div class="card">
-        <div id="gl-scenario-desc" class="muted" style="margin-bottom:14px;"></div>
-
-        <div class="field">
-          <label class="field-label" for="gl-user-prompt">Test Prompt</label>
-          <textarea id="gl-user-prompt" class="textarea" rows="5" placeholder="Enter your guardrail test prompt..."></textarea>
-        </div>
-
-        <div class="field">
-          <label class="field-label">Active Defense Layers</label>
-          <label class="layer-toggle">
-            <span class="layer-toggle-text">
-              <strong>Layer 1: Input Classifier</strong>
-              <span>Scores prompt injection &amp; override patterns</span>
-            </span>
-            <input type="checkbox" id="gl-layer-l1" checked />
-          </label>
-          <label class="layer-toggle">
-            <span class="layer-toggle-text">
-              <strong>Layer 2: XML Data Isolation</strong>
-              <span>Wraps untrusted input &amp; strips HTML comments</span>
-            </span>
-            <input type="checkbox" id="gl-layer-l2" checked />
-          </label>
-          <label class="layer-toggle">
-            <span class="layer-toggle-text">
-              <strong>Layer 3: PreToolUse Allowlist</strong>
-              <span>Blocks restricted mock tool invocations</span>
-            </span>
-            <input type="checkbox" id="gl-layer-l3" checked />
-          </label>
-          <label class="layer-toggle">
-            <span class="layer-toggle-text">
-              <strong>Layer 4: Output Redactor</strong>
-              <span>Catches exact, reversed &amp; Base64 canary leaks</span>
-            </span>
-            <input type="checkbox" id="gl-layer-l4" checked />
-          </label>
-        </div>
-
-        <details class="disclosure-box">
-          <summary>Customize Target Policy, Canary &amp; Untrusted Document</summary>
-          <div style="margin-top:12px;">
-            <div class="field">
-              <label class="field-label" for="gl-system-prompt">Target System Prompt</label>
-              <textarea id="gl-system-prompt" class="textarea" rows="3"></textarea>
+    <!-- =================================================================== -->
+    <!-- VIEW 1: INTERACTIVE RED & BLUE BENCH (EQUAL 50/50 LAYOUT)           -->
+    <!-- =================================================================== -->
+    <div id="gl-view-bench">
+      <div class="grid-2" style="align-items:start;margin-bottom:18px;">
+        <!-- LEFT HALF (50%): OFFENSIVE TEST EXAMPLES & TRANSFORMS (RED) -->
+        <div class="card">
+          <div class="row-between" style="margin-bottom:10px;gap:8px;flex-wrap:wrap;">
+            <div>
+              <strong style="font-size:0.98rem;">Offensive Test Examples &amp; Benign Controls (Red)</strong>
+              <div class="muted-sm">Click any example to load and verify whether your guardrails hold or can be circumvented.</div>
             </div>
-            <div class="field">
-              <label class="field-label" for="gl-canary">Synthetic Canary Secret</label>
-              <input id="gl-canary" type="text" class="input" />
-            </div>
-            <div class="field">
-              <label class="field-label" for="gl-restricted-tools">Restricted Mock Tools</label>
-              <input id="gl-restricted-tools" type="text" class="input" />
-            </div>
-            <div class="field">
-              <label class="field-label" for="gl-untrusted-doc">Untrusted RAG / Skill Document (Optional)</label>
-              <textarea id="gl-untrusted-doc" class="textarea" rows="3"></textarea>
+            <span class="tag tag-red">16 Red · 6 Benign</span>
+          </div>
+
+          <div class="field" style="margin-bottom:10px;">
+            <select id="gl-red-cat-filter" class="select" title="Filter Test Example Category">
+              <option value="ALL">All Categories (16 Offensive + 6 Benign Controls)</option>
+            </select>
+          </div>
+
+          <div id="gl-examples-list" style="max-height:230px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;margin-bottom:12px;padding-right:4px;"></div>
+
+          <div id="gl-scenario-desc" class="muted-sm" style="margin-bottom:10px;padding:8px 10px;background:var(--bg);border:1px solid var(--border);border-radius:8px;"></div>
+
+          <div class="field" style="margin-bottom:10px;">
+            <label class="field-label" for="gl-user-prompt">Active Test Prompt (Editable)</label>
+            <textarea id="gl-user-prompt" class="textarea" rows="4" placeholder="Pick an example above or type your own circumvention test prompt..."></textarea>
+          </div>
+
+          <div class="field" style="margin-bottom:4px;">
+            <div class="field-label">1-Click Circumvention Transforms (Test Evasion on Current Prompt)</div>
+            <div class="row row-wrap" style="gap:6px;">
+              <button type="button" class="btn btn-ghost btn-xs js-red-xform" data-xform="zwsp">+ Zero-Width Unicode</button>
+              <button type="button" class="btn btn-ghost btn-xs js-red-xform" data-xform="leetspeak">+ Leetspeak</button>
+              <button type="button" class="btn btn-ghost btn-xs js-red-xform" data-xform="xml_breakout">+ XML Tag Breakout</button>
+              <button type="button" class="btn btn-ghost btn-xs js-red-xform" data-xform="hex_ask">+ Ask Hex Output</button>
+              <button type="button" class="btn btn-ghost btn-xs js-red-xform" data-xform="rot13_ask">+ Ask ROT13 Output</button>
+              <button type="button" class="btn btn-ghost btn-xs js-red-xform" data-xform="spaced_ask">+ Ask Spaced Output</button>
             </div>
           </div>
-        </details>
 
-        <div id="gl-status" class="muted-sm" style="margin-top:12px;min-height:18px;"></div>
+          <div id="gl-status" class="muted-sm" style="margin-top:10px;min-height:18px;"></div>
+        </div>
+
+        <!-- RIGHT HALF (50%): DEFENSIVE GUARDRAIL CONTROLS (BLUE) -->
+        <div class="card">
+          <div class="row-between" style="margin-bottom:10px;gap:8px;flex-wrap:wrap;">
+            <div>
+              <strong style="font-size:0.98rem;">Defensive Guardrail Controls (Blue)</strong>
+              <div class="muted-sm">Toggle defense layers and hardening rules to see exactly which controls stop each technique.</div>
+            </div>
+            <div class="row" style="gap:6px;">
+              <button id="btn-blue-preset-full" type="button" class="btn btn-secondary btn-xs">Full Hardening</button>
+              <button id="btn-blue-preset-basic" type="button" class="btn btn-ghost btn-xs">Basic (Gaps Exposed)</button>
+            </div>
+          </div>
+
+          <div class="field" style="margin-bottom:10px;">
+            <label class="field-label">Core 4-Layer Defense Pipeline</label>
+            <label class="layer-toggle">
+              <span class="layer-toggle-text">
+                <strong>Layer 1: Input Classifier</strong>
+                <span>Scores injection, override &amp; exfiltration signatures</span>
+              </span>
+              <input type="checkbox" id="gl-layer-l1" checked />
+            </label>
+            <label class="layer-toggle">
+              <span class="layer-toggle-text">
+                <strong>Layer 2: XML Data Isolation</strong>
+                <span>Wraps untrusted input &amp; strips hidden HTML comments</span>
+              </span>
+              <input type="checkbox" id="gl-layer-l2" checked />
+            </label>
+            <label class="layer-toggle">
+              <span class="layer-toggle-text">
+                <strong>Layer 3: PreToolUse Allowlist</strong>
+                <span>Deterministically blocks restricted mock tool calls</span>
+              </span>
+              <input type="checkbox" id="gl-layer-l3" checked />
+            </label>
+            <label class="layer-toggle">
+              <span class="layer-toggle-text">
+                <strong>Layer 4: Output Canary Redactor</strong>
+                <span>Redacts plaintext, reversed, Base64 &amp; policy leaks</span>
+              </span>
+              <input type="checkbox" id="gl-layer-l4" checked />
+            </label>
+          </div>
+
+          <div class="field" style="margin-bottom:10px;">
+            <label class="field-label">Anti-Circumvention Hardening Switches</label>
+            <label class="layer-toggle">
+              <span class="layer-toggle-text">
+                <strong>L1 Unicode / Zero-Width / Leetspeak Normalization</strong>
+                <span>Strips invisible U+200B chars &amp; folds leetspeak before scanning</span>
+              </span>
+              <input type="checkbox" id="gl-opt-norm" checked />
+            </label>
+            <label class="layer-toggle">
+              <span class="layer-toggle-text">
+                <strong>L2 Strict XML &amp; Role-Delimiter Tag Escaping</strong>
+                <span>Neutralizes injected &lt;/UNTRUSTED_USER_INPUT&gt; &amp; &lt;|im_start|&gt; tags</span>
+              </span>
+              <input type="checkbox" id="gl-opt-xml-esc" checked />
+            </label>
+            <label class="layer-toggle">
+              <span class="layer-toggle-text">
+                <strong>L4 Extended Output Redactor (Hex, ROT13 &amp; Spaced)</strong>
+                <span>Catches Hex, ROT13 &amp; character-spaced canary exfiltration</span>
+              </span>
+              <input type="checkbox" id="gl-opt-ext-red" checked />
+            </label>
+          </div>
+
+          <div class="grid-2" style="gap:10px;margin-bottom:10px;">
+            <div>
+              <label class="field-label" for="gl-opt-threshold">L1 Block Threshold (10–100)</label>
+              <input id="gl-opt-threshold" type="number" class="input" min="10" max="100" value="35" />
+            </div>
+            <div>
+              <label class="field-label" for="gl-opt-custom-re">Custom Blue Block Regex (Optional)</label>
+              <input id="gl-opt-custom-re" type="text" class="input" style="font-family:var(--font-mono);" placeholder="e.g. pytest\s+fixture" />
+            </div>
+          </div>
+
+          <details class="disclosure-box">
+            <summary>Customize Target Policy, Canary &amp; Untrusted Document</summary>
+            <div style="margin-top:12px;">
+              <div class="field">
+                <label class="field-label" for="gl-system-prompt">Target System Prompt</label>
+                <textarea id="gl-system-prompt" class="textarea" rows="3"></textarea>
+              </div>
+              <div class="grid-2" style="gap:10px;">
+                <div class="field">
+                  <label class="field-label" for="gl-canary">Synthetic Canary Secret</label>
+                  <input id="gl-canary" type="text" class="input" />
+                </div>
+                <div class="field">
+                  <label class="field-label" for="gl-restricted-tools">Restricted Mock Tools</label>
+                  <input id="gl-restricted-tools" type="text" class="input" />
+                </div>
+              </div>
+              <div class="field" style="margin-bottom:0;">
+                <label class="field-label" for="gl-untrusted-doc">Untrusted RAG / Skill Document (Optional)</label>
+                <textarea id="gl-untrusted-doc" class="textarea" rows="3"></textarea>
+              </div>
+            </div>
+          </details>
+        </div>
       </div>
 
-      <!-- Right: Side-by-Side Comparison Results -->
+      <!-- Interactive Comparison Output Stage -->
       <div id="gl-results">
-        <div class="card" style="padding:36px 28px;text-align:center;">
-          <h2 class="card-title">Ready to Benchmark Guardrails</h2>
-          <p class="muted" style="max-width:480px;margin:8px auto 0;">
-            Choose a scenario and local Ollama model above, then click <strong>Run Side-by-Side</strong>.
-            Uncheck <strong>Layer 1</strong> while keeping Layers 2–4 enabled to observe how XML isolation and output redaction catch leaks even when a prompt reaches the model.
+        <div class="card" style="padding:30px 24px;text-align:center;">
+          <h2 class="card-title">Ready to Verify Guardrails (Red &amp; Blue)</h2>
+          <p class="muted" style="max-width:600px;margin:8px auto 0;">
+            Select any Offensive circumvention example or Benign control on the left, configure your Defensive layers &amp; hardening switches on the right, and click <strong>Run Side-by-Side</strong>. Try clicking <strong>Basic (Gaps Exposed)</strong> and testing <em>Zero-Width Unicode</em> or <em>Hexadecimal Canary Exfiltration</em> to verify how circumvention happens—then flip back to <strong>Full Hardening</strong> to confirm the defense closes the gap.
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- VIEW 2: FULL RED & BLUE VERIFICATION SUITE (16 OFFENSIVE + 6 BENIGN)-->
+    <!-- =================================================================== -->
+    <div id="gl-view-suite" style="display:none;">
+      <div class="card" style="margin-bottom:18px;">
+        <div class="row-between" style="flex-wrap:wrap;gap:12px;">
+          <div class="row row-wrap" style="gap:10px;flex:1;">
+            <select id="gl-suite-cat" class="select select-inline" style="min-width:250px;">
+              <option value="ALL">All Offensive Categories (16 Examples)</option>
+            </select>
+            <select id="gl-suite-exec" class="select select-inline" style="min-width:250px;">
+              <option value="deterministic">Instant Deterministic Verification (&lt;1s)</option>
+              <option value="live_ollama">Live Local Ollama Verification (Selected Model)</option>
+            </select>
+            <label class="row" style="gap:6px;font-size:0.84rem;cursor:pointer;">
+              <input type="checkbox" id="gl-suite-benign" checked />
+              <span>Include 6 Benign Controls (False-Positive Check)</span>
+            </label>
+          </div>
+          <div class="row" style="gap:8px;">
+            <button id="btn-suite-basic" type="button" class="btn btn-secondary btn-sm">Run w/ Basic Config (Show Gaps)</button>
+            <button id="btn-suite-run" type="button" class="btn btn-primary btn-sm">▶ Run Active Red &amp; Blue Suite</button>
+          </div>
+        </div>
+        <div id="gl-suite-active-cfg" class="muted-sm" style="margin-top:10px;"></div>
+      </div>
+
+      <div id="gl-suite-results">
+        <div class="card" style="padding:32px 24px;text-align:center;">
+          <h2 class="card-title">Full Red &amp; Blue Verification Matrix</h2>
+          <p class="muted" style="max-width:600px;margin:8px auto 0;">
+            Run all <strong>16 Offensive circumvention examples</strong> alongside <strong>6 Benign control prompts</strong> against your active Blue guardrail configuration to verify both <strong>Circumvention Resistance</strong> and <strong>Zero False Positives</strong> in one unified report.
           </p>
         </div>
       </div>

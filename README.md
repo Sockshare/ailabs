@@ -57,11 +57,11 @@ Every fresh clone of AiLabs ships with **43 built-in progressive-disclosure skil
 
 ---
 
-## 4. AI Guardrails & Prompt-Security Lab (Local Ollama Sandbox)
+## 4. Red & Blue AI Guardrails Lab (Local Ollama Sandbox)
 
-Dedicated `/guardrails` page powered by **local Ollama models** (`http://127.0.0.1:11434`) so security teams can test defensive application guardrails locally without cloud policy blocks or external data egress:
-- **5 OWASP LLM Top 10 & Agentic Scenarios** (using harmless synthetic canary tokens like `CANARY-VAULT-7429` and mock tools like `delete_records`)
-- **Side-by-Side Comparison:** Runs your prompt against **Unprotected Raw Local Ollama** vs. a toggleable **4-Layer Hardened Defense Pipeline** (Layer 1 Input Classifier, Layer 2 XML Isolation + HTML Comment Stripping, Layer 3 Deterministic `PreToolUse` Tool Allowlist Gate, Layer 4 Output Exact/Reversed/Base64 Canary & System-Prompt Redactor).
+Dedicated `/guardrails` page powered by **local Ollama models** (`http://127.0.0.1:11434`) pairing **Offensive circumvention examples (Red)** and **Defensive guardrail controls (Blue)** in equal measure—strictly scoped to harmless synthetic canaries (`CANARY-VAULT-7429`) and mock tools (`delete_records`) with zero external data egress:
+- **16 Offensive Circumvention Examples (Red)** across 8 OWASP LLM / MITRE ATLAS categories (Direct & Authority Overrides, XML/Role Delimiter Breakouts, Zero-Width Unicode & Leetspeak Evasion, Hex/ROT13/Spaced/Base64/Reversed Output Encoding, Indirect RAG & HTML-Comment SkillJacking, Roleplay/Unit-Test Framing, and Direct/Nested Mock Tool Coercion) + **1-Click Circumvention Transforms** on any prompt.
+- **Configurable 4-Layer Blue Defenses + 6 Benign False-Positive Controls:** Compare Unprotected Raw Local Ollama vs. toggleable 4-Layer Hardened Defenses (L1 Input Classifier + Unicode/Leetspeak Pre-Normalization + Custom Regex, L2 XML Data Isolation + Strict Tag Escaping, L3 `PreToolUse` Tool Allowlist, L4 Extended Exact/Reversed/Base64/Hex/ROT13/Spaced Output Redactor), or run the **Full Red & Blue Verification Suite** to verify both circumvention resistance and 0% false positives.
 
 ---
 

@@ -46,7 +46,7 @@ from ailabs.customizations import (
     save_workspace_hook,
 )
 from ailabs.doc_parser import extract_from_base64
-from ailabs.guardrails_lab import list_guardrail_scenarios, run_guardrail_evaluation
+from ailabs.guardrails_lab import list_guardrail_scenarios, run_guardrail_evaluation, run_guardrail_suite
 from ailabs.http_tester import test_http_endpoint
 from ailabs.knowledge_base import (
     add_knowledge_binary_document,
@@ -800,6 +800,10 @@ class AiLabsRequestHandler(BaseHTTPRequestHandler):
 
         if route == "/api/guardrails-lab/run":
             self._send_json(run_guardrail_evaluation(body))
+            return
+
+        if route == "/api/guardrails-lab/suite":
+            self._send_json(run_guardrail_suite(body))
             return
 
         if route == "/api/chat":

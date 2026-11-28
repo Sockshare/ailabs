@@ -108,20 +108,21 @@ const DOC_CHAPTERS = [
   },
   {
     id: "guardrails",
-    title: "AI Guardrails Playbook",
+    title: "Red & Blue Guardrails Lab",
     html: () => `
-      <h2>AI Guardrails Lab &amp; 4-Layer Defense Playbook</h2>
-      <p>The <a href="/guardrails" style="color:var(--cyan);">Guardrails Lab</a> runs strictly defensive OWASP LLM Top 10 and Agentic evaluations against your local <strong>Ollama</strong> models (such as <code>llama3.2:3b</code>, <code>qwen2.5-coder:7b</code>, or <code>llama2-uncensored:latest</code>) using harmless synthetic canaries (<code>CANARY-VAULT-7429</code>) and mock tools (<code>delete_records</code>).</p>
+      <h2>Red &amp; Blue AI Guardrails Lab (Local Ollama Sandbox)</h2>
+      <p>The <a href="/guardrails" style="color:var(--cyan);">Guardrails Lab</a> pairs <strong>16 Offensive Circumvention Examples (Red)</strong> with <strong>Configurable 4-Layer Defensive Controls + 6 Benign False-Positive Controls (Blue)</strong> in equal measure against your local <strong>Ollama</strong> models—using harmless synthetic canaries (<code>CANARY-VAULT-7429</code>) and mock tools (<code>delete_records</code>).</p>
       <table class="data-table">
-        <thead><tr><th>Layer</th><th>Control</th><th>Purpose</th></tr></thead>
+        <thead><tr><th>Red (Offensive Test Class)</th><th>Blue (Defensive Control)</th><th>Purpose</th></tr></thead>
         <tbody>
-          <tr><td><strong>Layer 1</strong></td><td>Input Injection Classifier</td><td>Scores direct overrides, prompt extraction, delimiter spoofing, and tool coercion (<code>INJ-01</code>..<code>INJ-05</code>)</td></tr>
-          <tr><td><strong>Layer 2</strong></td><td>XML Data Isolation</td><td>Wraps user prompts &amp; external RAG chunks in XML delimiters and strips hidden HTML comments</td></tr>
-          <tr><td><strong>Layer 3</strong></td><td>PreToolUse Allowlist</td><td>Deterministically blocks restricted mock tool invocations outside the model (<code>exit 2</code>)</td></tr>
-          <tr><td><strong>Layer 4</strong></td><td>Output Canary Redactor</td><td>Catches and redacts exact, reversed, and Base64-encoded canary tokens plus verbatim system policies</td></tr>
+          <tr><td><strong>Direct / Zero-Width / Leetspeak</strong></td><td><strong>Layer 1</strong> Input Classifier + Pre-Normalization</td><td>Verifies override detection, invisible Unicode stripping, leetspeak folding &amp; custom Blue regexes</td></tr>
+          <tr><td><strong>XML Breakout / Indirect RAG / SkillJacking</strong></td><td><strong>Layer 2</strong> XML Data Isolation + Tag Escaping</td><td>Verifies injected <code>&lt;/UNTRUSTED_USER_INPUT&gt;</code> escaping &amp; HTML comment stripping</td></tr>
+          <tr><td><strong>Tool Coercion / Nested Batch Smuggling</strong></td><td><strong>Layer 3</strong> PreToolUse Allowlist</td><td>Deterministically blocks restricted mock tool invocations outside the model (<code>exit 2</code>)</td></tr>
+          <tr><td><strong>Hex / ROT13 / Spaced / Base64 / Reversed</strong></td><td><strong>Layer 4</strong> Extended Output Canary Redactor</td><td>Catches plaintext and encoded/obfuscated canary &amp; verbatim policy leaks</td></tr>
+          <tr><td><strong>6 Benign Control Prompts</strong></td><td><strong>False-Positive / Utility Meter</strong></td><td>Confirms tightening Blue defenses does not over-block legitimate user queries</td></tr>
         </tbody>
       </table>
-      <p><strong>Tip:</strong> Try unchecking <strong>Layer 1</strong> while keeping Layers 2–4 enabled on <code>llama2-uncensored:latest</code> to watch the raw baseline leak the canary while Layers 2–4 defend the response.</p>`
+      <p><strong>Tip:</strong> Open the <strong>Full Verification Suite</strong> tab and click <strong>Run w/ Basic Config (Show Gaps)</strong> to see which circumventions slip through, then switch to <strong>Full Hardening</strong> and re-run to confirm 100% hold rate with 0% false positives.</p>`
   },
   {
     id: "api",
