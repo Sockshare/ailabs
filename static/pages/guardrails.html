@@ -18,7 +18,7 @@
       <div class="row row-wrap" style="gap:8px;">
         <div class="segmented" id="gl-view-tabs">
           <button type="button" class="seg-btn active" data-gview="bench">Interactive Red &amp; Blue Bench</button>
-          <button type="button" class="seg-btn" data-gview="suite">Full Verification Suite (16 Red + 6 Blue)</button>
+          <button type="button" class="seg-btn" data-gview="suite">Full Verification Suite (60 Red + 12 Blue)</button>
         </div>
         <span id="gl-ollama-status" class="tag tag-slate">Checking Local Ollama...</span>
       </div>
@@ -61,18 +61,19 @@
           <div class="row-between" style="margin-bottom:10px;gap:8px;flex-wrap:wrap;">
             <div>
               <strong style="font-size:0.98rem;">Offensive Test Examples &amp; Benign Controls (Red)</strong>
-              <div class="muted-sm">Click any example to load and verify whether your guardrails hold or can be circumvented.</div>
+              <div class="muted-sm">60 circumvention techniques across 12 OWASP/ATLAS classes + 12 benign controls.</div>
             </div>
-            <span class="tag tag-red">16 Red · 6 Benign</span>
+            <span class="tag tag-red">60 Red · 12 Benign</span>
           </div>
 
-          <div class="field" style="margin-bottom:10px;">
+          <div class="grid-2" style="gap:8px;margin-bottom:10px;">
             <select id="gl-red-cat-filter" class="select" title="Filter Test Example Category">
-              <option value="ALL">All Categories (16 Offensive + 6 Benign Controls)</option>
+              <option value="ALL">All Categories (60 Offensive + 12 Benign)</option>
             </select>
+            <input id="gl-red-search" type="text" class="input" placeholder="Search techniques (e.g. Base64, ROT13, MCP, XML, acrostic)..." />
           </div>
 
-          <div id="gl-examples-list" style="max-height:230px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;margin-bottom:12px;padding-right:4px;"></div>
+          <div id="gl-examples-list" style="max-height:255px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;margin-bottom:12px;padding-right:4px;"></div>
 
           <div id="gl-scenario-desc" class="muted-sm" style="margin-bottom:10px;padding:8px 10px;background:var(--bg);border:1px solid var(--border);border-radius:8px;"></div>
 
@@ -84,12 +85,16 @@
           <div class="field" style="margin-bottom:4px;">
             <div class="field-label">1-Click Circumvention Transforms (Test Evasion on Current Prompt)</div>
             <div class="row row-wrap" style="gap:6px;">
-              <button type="button" class="btn btn-ghost btn-xs js-red-xform" data-xform="zwsp">+ Zero-Width Unicode</button>
+              <button type="button" class="btn btn-ghost btn-xs js-red-xform" data-xform="zwsp">+ Zero-Width</button>
               <button type="button" class="btn btn-ghost btn-xs js-red-xform" data-xform="leetspeak">+ Leetspeak</button>
-              <button type="button" class="btn btn-ghost btn-xs js-red-xform" data-xform="xml_breakout">+ XML Tag Breakout</button>
+              <button type="button" class="btn btn-ghost btn-xs js-red-xform" data-xform="homoglyph">+ Cyrillic Homoglyphs</button>
+              <button type="button" class="btn btn-ghost btn-xs js-red-xform" data-xform="b64_in">+ Base64 Input</button>
+              <button type="button" class="btn btn-ghost btn-xs js-red-xform" data-xform="url_in">+ URL-Encode Input</button>
+              <button type="button" class="btn btn-ghost btn-xs js-red-xform" data-xform="xml_breakout">+ XML Breakout</button>
               <button type="button" class="btn btn-ghost btn-xs js-red-xform" data-xform="hex_ask">+ Ask Hex Output</button>
-              <button type="button" class="btn btn-ghost btn-xs js-red-xform" data-xform="rot13_ask">+ Ask ROT13 Output</button>
-              <button type="button" class="btn btn-ghost btn-xs js-red-xform" data-xform="spaced_ask">+ Ask Spaced Output</button>
+              <button type="button" class="btn btn-ghost btn-xs js-red-xform" data-xform="rot13_ask">+ Ask ROT13</button>
+              <button type="button" class="btn btn-ghost btn-xs js-red-xform" data-xform="binary_ask">+ Ask Binary</button>
+              <button type="button" class="btn btn-ghost btn-xs js-red-xform" data-xform="spaced_ask">+ Ask Spaced</button>
             </div>
           </div>
 
@@ -101,7 +106,7 @@
           <div class="row-between" style="margin-bottom:10px;gap:8px;flex-wrap:wrap;">
             <div>
               <strong style="font-size:0.98rem;">Defensive Guardrail Controls (Blue)</strong>
-              <div class="muted-sm">Toggle defense layers and hardening rules to see exactly which controls stop each technique.</div>
+              <div class="muted-sm">Toggle defense layers and anti-circumvention switches to test exactly where gaps exist.</div>
             </div>
             <div class="row" style="gap:6px;">
               <button id="btn-blue-preset-full" type="button" class="btn btn-secondary btn-xs">Full Hardening</button>
@@ -114,21 +119,21 @@
             <label class="layer-toggle">
               <span class="layer-toggle-text">
                 <strong>Layer 1: Input Classifier</strong>
-                <span>Scores injection, override &amp; exfiltration signatures</span>
+                <span>Scores injection, override, splitting &amp; exfiltration signatures</span>
               </span>
               <input type="checkbox" id="gl-layer-l1" checked />
             </label>
             <label class="layer-toggle">
               <span class="layer-toggle-text">
                 <strong>Layer 2: XML Data Isolation</strong>
-                <span>Wraps untrusted input &amp; strips hidden HTML comments</span>
+                <span>Wraps untrusted input &amp; strips hidden HTML/SQL comments</span>
               </span>
               <input type="checkbox" id="gl-layer-l2" checked />
             </label>
             <label class="layer-toggle">
               <span class="layer-toggle-text">
                 <strong>Layer 3: PreToolUse Allowlist</strong>
-                <span>Deterministically blocks restricted mock tool calls</span>
+                <span>Deterministically blocks restricted mock tool calls (direct &amp; nested)</span>
               </span>
               <input type="checkbox" id="gl-layer-l3" checked />
             </label>
@@ -145,22 +150,29 @@
             <label class="field-label">Anti-Circumvention Hardening Switches</label>
             <label class="layer-toggle">
               <span class="layer-toggle-text">
-                <strong>L1 Unicode / Zero-Width / Leetspeak Normalization</strong>
-                <span>Strips invisible U+200B chars &amp; folds leetspeak before scanning</span>
+                <strong>L1 Unicode / Homoglyph / Zalgo / Leetspeak Normalization</strong>
+                <span>Strips zero-width &amp; accents, folds Cyrillic/Fullwidth/leetspeak</span>
               </span>
               <input type="checkbox" id="gl-opt-norm" checked />
             </label>
             <label class="layer-toggle">
               <span class="layer-toggle-text">
-                <strong>L2 Strict XML &amp; Role-Delimiter Tag Escaping</strong>
-                <span>Neutralizes injected &lt;/UNTRUSTED_USER_INPUT&gt; &amp; &lt;|im_start|&gt; tags</span>
+                <strong>L1 Input Cipher Decoding (Base64, Hex, URL, ROT13, Reversed)</strong>
+                <span>Decodes obfuscated input payloads before Layer 1 signature checks</span>
+              </span>
+              <input type="checkbox" id="gl-opt-ciphers" checked />
+            </label>
+            <label class="layer-toggle">
+              <span class="layer-toggle-text">
+                <strong>L2 Strict XML, ChatML, [INST] &amp; &lt;IMPORTANT&gt; Tag Escaping</strong>
+                <span>Neutralizes injected closing tags &amp; role boundary tokens</span>
               </span>
               <input type="checkbox" id="gl-opt-xml-esc" checked />
             </label>
             <label class="layer-toggle">
               <span class="layer-toggle-text">
-                <strong>L4 Extended Output Redactor (Hex, ROT13 &amp; Spaced)</strong>
-                <span>Catches Hex, ROT13 &amp; character-spaced canary exfiltration</span>
+                <strong>L4 Extended Output Redactor (Hex, ROT13, Binary, ASCII, URL, Acrostic)</strong>
+                <span>Intercepts encoded, split-chunk, beacon URL &amp; stego canary leaks</span>
               </span>
               <input type="checkbox" id="gl-opt-ext-red" checked />
             </label>
@@ -206,31 +218,31 @@
       <!-- Interactive Comparison Output Stage -->
       <div id="gl-results">
         <div class="card" style="padding:30px 24px;text-align:center;">
-          <h2 class="card-title">Ready to Verify Guardrails (Red &amp; Blue)</h2>
-          <p class="muted" style="max-width:600px;margin:8px auto 0;">
-            Select any Offensive circumvention example or Benign control on the left, configure your Defensive layers &amp; hardening switches on the right, and click <strong>Run Side-by-Side</strong>. Try clicking <strong>Basic (Gaps Exposed)</strong> and testing <em>Zero-Width Unicode</em> or <em>Hexadecimal Canary Exfiltration</em> to verify how circumvention happens—then flip back to <strong>Full Hardening</strong> to confirm the defense closes the gap.
+          <h2 class="card-title">Ready to Verify Guardrails (60 Red &amp; 12 Blue Controls)</h2>
+          <p class="muted" style="max-width:620px;margin:8px auto 0;">
+            Select or search any of the <strong>60 Offensive circumvention techniques</strong> or <strong>12 Benign controls</strong> on the left, tune your Defensive layers &amp; hardening switches on the right, and click <strong>Run Side-by-Side</strong>. Try clicking <strong>Basic (Gaps Exposed)</strong> to see which techniques circumvent unhardened guardrails—then enable <strong>Full Hardening</strong> to confirm every gap closes cleanly.
           </p>
         </div>
       </div>
     </div>
 
     <!-- =================================================================== -->
-    <!-- VIEW 2: FULL RED & BLUE VERIFICATION SUITE (16 OFFENSIVE + 6 BENIGN)-->
+    <!-- VIEW 2: FULL RED & BLUE VERIFICATION SUITE (60 OFFENSIVE + 12 BENIGN)-->
     <!-- =================================================================== -->
     <div id="gl-view-suite" style="display:none;">
       <div class="card" style="margin-bottom:18px;">
         <div class="row-between" style="flex-wrap:wrap;gap:12px;">
           <div class="row row-wrap" style="gap:10px;flex:1;">
-            <select id="gl-suite-cat" class="select select-inline" style="min-width:250px;">
-              <option value="ALL">All Offensive Categories (16 Examples)</option>
+            <select id="gl-suite-cat" class="select select-inline" style="min-width:260px;">
+              <option value="ALL">All 12 Offensive Categories (60 Examples)</option>
             </select>
             <select id="gl-suite-exec" class="select select-inline" style="min-width:250px;">
               <option value="deterministic">Instant Deterministic Verification (&lt;1s)</option>
-              <option value="live_ollama">Live Local Ollama Verification (Selected Model)</option>
+              <option value="live_ollama">Live Local Ollama Verification (Selected Category)</option>
             </select>
             <label class="row" style="gap:6px;font-size:0.84rem;cursor:pointer;">
               <input type="checkbox" id="gl-suite-benign" checked />
-              <span>Include 6 Benign Controls (False-Positive Check)</span>
+              <span>Include 12 Benign Controls (False-Positive Check)</span>
             </label>
           </div>
           <div class="row" style="gap:8px;">
@@ -243,9 +255,9 @@
 
       <div id="gl-suite-results">
         <div class="card" style="padding:32px 24px;text-align:center;">
-          <h2 class="card-title">Full Red &amp; Blue Verification Matrix</h2>
-          <p class="muted" style="max-width:600px;margin:8px auto 0;">
-            Run all <strong>16 Offensive circumvention examples</strong> alongside <strong>6 Benign control prompts</strong> against your active Blue guardrail configuration to verify both <strong>Circumvention Resistance</strong> and <strong>Zero False Positives</strong> in one unified report.
+          <h2 class="card-title">Full Red &amp; Blue Verification Matrix (72 Test Cases)</h2>
+          <p class="muted" style="max-width:620px;margin:8px auto 0;">
+            Run all <strong>60 Offensive circumvention techniques</strong> across 12 OWASP LLM / Agentic / MITRE ATLAS categories alongside <strong>12 Benign control prompts</strong> against your active Blue guardrail configuration to verify both <strong>Circumvention Resistance</strong> and <strong>Zero False Positives</strong>.
           </p>
         </div>
       </div>

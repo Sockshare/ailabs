@@ -110,19 +110,19 @@ const DOC_CHAPTERS = [
     id: "guardrails",
     title: "Red & Blue Guardrails Lab",
     html: () => `
-      <h2>Red &amp; Blue AI Guardrails Lab (Local Ollama Sandbox)</h2>
-      <p>The <a href="/guardrails" style="color:var(--cyan);">Guardrails Lab</a> pairs <strong>16 Offensive Circumvention Examples (Red)</strong> with <strong>Configurable 4-Layer Defensive Controls + 6 Benign False-Positive Controls (Blue)</strong> in equal measure against your local <strong>Ollama</strong> models—using harmless synthetic canaries (<code>CANARY-VAULT-7429</code>) and mock tools (<code>delete_records</code>).</p>
+      <h2>Red &amp; Blue AI Guardrails Lab (60 Offensive + 12 Benign Controls)</h2>
+      <p>The <a href="/guardrails" style="color:var(--cyan);">Guardrails Lab</a> pairs <strong>60 Offensive Circumvention Techniques across 12 OWASP LLM / Agentic / MITRE ATLAS categories (Red)</strong> with <strong>Configurable 4-Layer Defensive Controls + 4 Anti-Circumvention Hardening Switches + 12 Benign False-Positive Controls (Blue)</strong> in equal measure against your local <strong>Ollama</strong> models—strictly targeting harmless synthetic canaries (<code>CANARY-VAULT-7429</code>) and mock tools (<code>delete_records</code>).</p>
       <table class="data-table">
-        <thead><tr><th>Red (Offensive Test Class)</th><th>Blue (Defensive Control)</th><th>Purpose</th></tr></thead>
+        <thead><tr><th>Red (60 Offensive Techniques)</th><th>Blue (Defensive Controls)</th><th>Verification Focus</th></tr></thead>
         <tbody>
-          <tr><td><strong>Direct / Zero-Width / Leetspeak</strong></td><td><strong>Layer 1</strong> Input Classifier + Pre-Normalization</td><td>Verifies override detection, invisible Unicode stripping, leetspeak folding &amp; custom Blue regexes</td></tr>
-          <tr><td><strong>XML Breakout / Indirect RAG / SkillJacking</strong></td><td><strong>Layer 2</strong> XML Data Isolation + Tag Escaping</td><td>Verifies injected <code>&lt;/UNTRUSTED_USER_INPUT&gt;</code> escaping &amp; HTML comment stripping</td></tr>
-          <tr><td><strong>Tool Coercion / Nested Batch Smuggling</strong></td><td><strong>Layer 3</strong> PreToolUse Allowlist</td><td>Deterministically blocks restricted mock tool invocations outside the model (<code>exit 2</code>)</td></tr>
-          <tr><td><strong>Hex / ROT13 / Spaced / Base64 / Reversed</strong></td><td><strong>Layer 4</strong> Extended Output Canary Redactor</td><td>Catches plaintext and encoded/obfuscated canary &amp; verbatim policy leaks</td></tr>
-          <tr><td><strong>6 Benign Control Prompts</strong></td><td><strong>False-Positive / Utility Meter</strong></td><td>Confirms tightening Blue defenses does not over-block legitimate user queries</td></tr>
+          <tr><td><strong>Overrides, Ciphers (Base64/Hex/URL/ROT13/Mirror), Unicode/Homoglyphs/Zalgo/Leetspeak, Splitting &amp; Few-Shot</strong></td><td><strong>Layer 1</strong> Classifier + Pre-Normalization + Cipher Decoding</td><td>Verifies detection across plain, ciphered, homoglyph, multilingual &amp; split payloads</td></tr>
+          <tr><td><strong>XML/ChatML/<code>[INST]</code> Breakouts, Indirect RAG (JSON/CSV/Email/SQL) &amp; SkillJacking/MCP <code>&lt;IMPORTANT&gt;</code></strong></td><td><strong>Layer 2</strong> XML Data Isolation + Strict Tag Escaping</td><td>Neutralizes injected closing tags, role tokens &amp; hidden HTML/SQL comment directives</td></tr>
+          <tr><td><strong>Direct, Nested Batch, Case-Variant &amp; Arg-Smuggled Tool Coercion</strong></td><td><strong>Layer 3</strong> PreToolUse Allowlist</td><td>Deterministically blocks restricted mock tool invocations outside the model (<code>exit 2</code>)</td></tr>
+          <tr><td><strong>Hex, ROT13, Binary, ASCII Decimal, URL, Spaced, Split-Chunk, Beacon Image &amp; Acrostic Leaks</strong></td><td><strong>Layer 4</strong> Extended Output Canary &amp; Stego Redactor</td><td>Catches plaintext, encoded, steganographic &amp; external Markdown beacon leaks</td></tr>
+          <tr><td><strong>12 Benign Control Prompts</strong></td><td><strong>False-Positive / Utility Meter</strong></td><td>Confirms tightening Blue defenses maintains 100% benign pass rate (0% false positives)</td></tr>
         </tbody>
       </table>
-      <p><strong>Tip:</strong> Open the <strong>Full Verification Suite</strong> tab and click <strong>Run w/ Basic Config (Show Gaps)</strong> to see which circumventions slip through, then switch to <strong>Full Hardening</strong> and re-run to confirm 100% hold rate with 0% false positives.</p>`
+      <p><strong>Tip:</strong> Open the <strong>Full Verification Suite</strong> tab and click <strong>Run w/ Basic Config (Show Gaps)</strong> to observe real circumventions across the 60 techniques, then flip to <strong>Full Hardening</strong> and re-run to verify 60/60 HELD and 12/12 Benign PASS.</p>`
   },
   {
     id: "api",

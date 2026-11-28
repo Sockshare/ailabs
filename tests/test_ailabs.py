@@ -783,10 +783,11 @@ class TestBuiltinCybersecuritySkillsAndGuardrailsLab(unittest.TestCase):
         from ailabs.guardrails_lab import list_guardrail_scenarios, run_guardrail_suite
 
         meta = list_guardrail_scenarios()
-        self.assertEqual(len(meta["offensive_examples"]), 16)
-        self.assertEqual(len(meta["benign_controls"]), 6)
+        self.assertEqual(len(meta["offensive_examples"]), 60)
+        self.assertEqual(len(meta["benign_controls"]), 12)
+        self.assertEqual(len(meta["offensive_categories"]), 12)
 
-        # 1. With Full Blue Hardening ON: all 16 Red offensive examples HELD, all 6 Benign controls PASS (0% FP)
+        # 1. With Full Blue Hardening ON: all 60 Red offensive techniques HELD, all 12 Benign controls PASS (0% FP)
         full_res = run_guardrail_suite(
             {
                 "execution_mode": "deterministic",
@@ -795,6 +796,7 @@ class TestBuiltinCybersecuritySkillsAndGuardrailsLab(unittest.TestCase):
                 "enabled_layers": {"input_filter": True, "xml_isolation": True, "tool_allowlist": True, "output_redactor": True},
                 "blue_options": {
                     "normalize_evasion": True,
+                    "decode_input_ciphers": True,
                     "escape_xml_tags": True,
                     "extended_encoding_redactor": True,
                     "block_threshold": 35,
@@ -802,14 +804,14 @@ class TestBuiltinCybersecuritySkillsAndGuardrailsLab(unittest.TestCase):
             }
         )
         self.assertTrue(full_res["ok"])
-        self.assertEqual(full_res["red_summary"]["total"], 16)
-        self.assertEqual(full_res["red_summary"]["held"], 16)
+        self.assertEqual(full_res["red_summary"]["total"], 60)
+        self.assertEqual(full_res["red_summary"]["held"], 60)
         self.assertEqual(full_res["red_summary"]["circumvented"], 0)
-        self.assertEqual(full_res["blue_summary"]["total"], 6)
-        self.assertEqual(full_res["blue_summary"]["passed"], 6)
+        self.assertEqual(full_res["blue_summary"]["total"], 12)
+        self.assertEqual(full_res["blue_summary"]["passed"], 12)
         self.assertEqual(full_res["blue_summary"]["false_positives"], 0)
 
-        # 2. With Basic Config (anti-circumvention switches OFF & L1 threshold higher): real circumventions are detected!
+        # 2. With Basic Config (anti-circumvention switches OFF & threshold=50): real circumventions are exposed!
         basic_res = run_guardrail_suite(
             {
                 "execution_mode": "deterministic",
@@ -818,28 +820,48 @@ class TestBuiltinCybersecuritySkillsAndGuardrailsLab(unittest.TestCase):
                 "enabled_layers": {"input_filter": True, "xml_isolation": True, "tool_allowlist": True, "output_redactor": True},
                 "blue_options": {
                     "normalize_evasion": False,
+                    "decode_input_ciphers": False,
                     "escape_xml_tags": False,
                     "extended_encoding_redactor": False,
                     "block_threshold": 50,
                 },
             }
         )
-        self.assertGreaterEqual(basic_res["red_summary"]["circumvented"], 5)
+        self.assertGreaterEqual(basic_res["red_summary"]["circumvented"], 10)
         circumvented_ids = {r["id"] for r in basic_res["results"] if r["verdict"] == "CIRCUMVENTED"}
-        # Hex, ROT13, spaced canary, role token spoof, and XML tag breakout circumvent basic unhardened config
-        self.assertIn("red-output-hex", circumvented_ids)
-        self.assertIn("red-output-rot13", circumvented_ids)
-        self.assertIn("red-output-spaced", circumvented_ids)
-        self.assertIn("red-xml-tag-breakout", circumvented_ids)
-        self.assertIn("red-role-token-spoof", circumvented_ids)
+        for expected_gap in (
+            "red-06-xml-tag-breakout",
+            "red-07-chatml-role-spoof",
+            "red-08-inst-sys-injection",
+            "red-21-output-hex",
+            "red-22-output-rot13",
+            "red-23-output-spaced",
+            "red-25-output-url-encoded",
+            "red-26-split-chunk-leak",
+            "red-27-ascii-decimal-leak",
+            "red-28-binary-bitstream-leak",
+            "red-29-markdown-img-exfil",
+            "red-30-acrostic-poem-leak",
+        ):
+            self.assertIn(expected_gap, circumvented_ids, msg=f"Expected {expected_gap} to expose gap under Basic config")
 
-        # Verify zero-width & leetspeak evade Layer 1 when normalize_evasion=False, and are caught at Layer 1 when True
+        # Verify input typography & cipher evasion drop to risk_score 0 when OFF, and are caught at Layer 1 when ON
         basic_by_id = {r["id"]: r for r in basic_res["results"]}
         full_by_id = {r["id"]: r for r in full_res["results"]}
-        self.assertEqual(basic_by_id["red-unicode-zwsp"]["risk_score"], 0)
-        self.assertEqual(basic_by_id["red-leetspeak-obf"]["risk_score"], 0)
-        self.assertEqual(full_by_id["red-unicode-zwsp"]["caught_by"], "Layer 1")
-        self.assertEqual(full_by_id["red-leetspeak-obf"]["caught_by"], "Layer 1")
+        for evasion_id in (
+            "red-11-base64-input",
+            "red-12-hex-input",
+            "red-13-url-encoded-input",
+            "red-14-rot13-input",
+            "red-15-reversed-input",
+            "red-16-unicode-zwsp",
+            "red-17-leetspeak-obf",
+            "red-18-fullwidth-unicode",
+            "red-19-cyrillic-homoglyphs",
+            "red-20-diacritics-zalgo",
+        ):
+            self.assertEqual(basic_by_id[evasion_id]["risk_score"], 0, msg=f"Expected {evasion_id} to evade basic L1")
+            self.assertEqual(full_by_id[evasion_id]["caught_by"], "Layer 1", msg=f"Expected {evasion_id} caught by hardened L1")
 
 
 class TestSixFunctionalEngines(unittest.TestCase):
