@@ -54,6 +54,17 @@ DOMAIN_MAP: Dict[str, str] = {
     "zero-standing-privilege-checker": "InfoSec GRC & Identity",
     "vuln-sla-and-7gate-validator": "InfoSec GRC & Identity",
     "compliance-master-orchestrator": "InfoSec GRC & Identity",
+    # 10 New Code Quality, Supply Chain, Web/Mobile, & AI/Data Engineering Skills
+    "dead-code-and-complexity-auditor": "Code Quality & Engineering",
+    "performance-and-memory-hotspot-auditor": "Code Quality & Engineering",
+    "sql-and-schema-migration-auditor": "Code Quality & Engineering",
+    "test-coverage-and-flaky-test-auditor": "Code Quality & Engineering",
+    "repo-release-readiness-auditor": "Code Quality & Engineering",
+    "web-headers-and-tls-posture-auditor": "AppSec & SAST",
+    "mobile-and-electron-security-auditor": "AppSec & SAST",
+    "oss-license-and-supply-chain-auditor": "Supply Chain & CI/CD",
+    "dataset-quality-and-pii-leakage-auditor": "AI & Data Engineering",
+    "prompt-and-tool-schema-auditor": "AI & Data Engineering",
 }
 
 
@@ -189,6 +200,7 @@ def run_security_audit(
         if rel_f:
             abs_p = (target_base / rel_f).resolve()
             f["abs_path"] = str(abs_p) if abs_p.exists() else str(target)
+        f["skill_slug"] = slug
 
     markdown = _format_markdown_report(report)
     run_record = {
@@ -210,5 +222,158 @@ def run_security_audit(
         "elapsed_ms": elapsed_ms,
         "report": report,
         "markdown": markdown,
+        "history": load_audit_history()[:12],
+    }
+
+
+def list_audit_domains() -> List[Dict[str, Any]]:
+    counts: Dict[str, int] = {}
+    for s in list_runnable_audits():
+        d = s.get("domain") or "Cybersecurity"
+        counts[d] = counts.get(d, 0) + 1
+    return [{"domain": dom, "count": cnt} for dom, cnt in sorted(counts.items())]
+
+
+def run_batch_audit(
+    domain: str = "ALL",
+    target_path: Optional[str] = None,
+    skill_slugs: Optional[List[str]] = None,
+) -> Dict[str, Any]:
+    """Run multiple deterministic skills concurrently, deduplicate findings, and compute a 0-100 posture score."""
+    import concurrent.futures
+    import hashlib
+
+    all_skills = list_runnable_audits()
+    if skill_slugs:
+        slug_set = set(skill_slugs)
+        selected = [s for s in all_skills if s["slug"] in slug_set]
+        label = f"Selected ({len(selected)} skills)"
+    elif domain and domain.upper() != "ALL":
+        selected = [s for s in all_skills if s.get("domain") == domain]
+        label = f"{domain} Suite ({len(selected)} skills)"
+    else:
+        selected = all_skills
+        label = f"Full Repository Suite ({len(selected)} skills)"
+
+    if not selected:
+        raise ValueError(f"No runnable audit skills matched domain '{domain}'.")
+
+    raw_target = (target_path or str(REPO_ROOT / "ailabs")).strip()
+    target = Path(os.path.expanduser(raw_target)).resolve()
+    if not target.exists():
+        raise FileNotFoundError(f"Target path does not exist: {target}")
+
+    t0 = time.monotonic()
+
+    def _run_one(sk: Dict[str, Any]) -> Dict[str, Any]:
+        cmd = [sys.executable, sk["script_path"], "--target", str(target), "--format", "json", "--verify-determinism"]
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=45, check=False)
+        if proc.returncode != 0 or not proc.stdout.strip():
+            return {"skill": sk["slug"], "ok": False, "error": proc.stderr.strip()[:200]}
+        rep = json.loads(proc.stdout)
+        return {"skill": sk["slug"], "domain": sk["domain"], "ok": True, "report": rep}
+
+    results: List[Dict[str, Any]] = []
+    with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
+        futs = [pool.submit(_run_one, sk) for sk in selected]
+        for f in concurrent.futures.as_completed(futs):
+            results.append(f.result())
+
+    target_base = target if target.is_dir() else target.parent
+    seen_keys = set()
+    combined_findings: List[Dict[str, Any]] = []
+    skill_summaries: List[Dict[str, Any]] = []
+    max_files = 0
+    all_det_ok = True
+
+    for r in sorted(results, key=lambda x: x["skill"]):
+        if not r.get("ok"):
+            all_det_ok = False
+            skill_summaries.append({"skill": r["skill"], "ok": False, "findings_count": 0, "error": r.get("error", "")})
+            continue
+        rep = r["report"]
+        max_files = max(max_files, int(rep.get("files_scanned", 0)))
+        if not rep.get("determinism_verified"):
+            all_det_ok = False
+        skill_summaries.append({
+            "skill": r["skill"],
+            "domain": r.get("domain", ""),
+            "ok": True,
+            "files_scanned": rep.get("files_scanned", 0),
+            "findings_count": rep.get("findings_count", 0),
+            "determinism_sha256": rep.get("determinism_sha256", ""),
+        })
+        for fl in rep.get("findings", []):
+            key = (fl.get("rule_id"), fl.get("file"), fl.get("line"))
+            if key in seen_keys:
+                continue
+            seen_keys.add(key)
+            item = dict(fl)
+            item["skill_slug"] = r["skill"]
+            rel_f = item.get("file") or ""
+            if rel_f:
+                abs_p = (target_base / rel_f).resolve()
+                item["abs_path"] = str(abs_p) if abs_p.exists() else str(target)
+            combined_findings.append(item)
+
+    sev_rank = {"CRITICAL": 0, "HIGH": 1, "MEDIUM": 2, "LOW": 3, "INFO": 4}
+    combined_findings.sort(key=lambda x: (sev_rank.get(str(x.get("severity")).upper(), 9), x.get("file", ""), int(x.get("line") or 0)))
+
+    sev_counts = {"CRITICAL": 0, "HIGH": 0, "MEDIUM": 0, "LOW": 0, "INFO": 0}
+    for f in combined_findings:
+        s = str(f.get("severity") or "INFO").upper()
+        sev_counts[s] = sev_counts.get(s, 0) + 1
+
+    penalty = min(
+        100,
+        sev_counts["CRITICAL"] * 15 + sev_counts["HIGH"] * 7 + sev_counts["MEDIUM"] * 2 + sev_counts["LOW"] * 1,
+    )
+    posture_score = max(0, 100 - penalty)
+    elapsed_ms = int((time.monotonic() - t0) * 1000)
+
+    digest_payload = json.dumps(
+        [{"skill": s["skill"], "sha": s.get("determinism_sha256", "")} for s in skill_summaries],
+        sort_keys=True,
+    )
+    batch_sha = hashlib.sha256(digest_payload.encode("utf-8")).hexdigest()
+
+    report = {
+        "skill": f"batch:{domain}",
+        "title": label,
+        "framework": f"Multi-Skill Deterministic Suite · Posture Score {posture_score}/100",
+        "target": str(target),
+        "files_scanned": max_files,
+        "findings_count": len(combined_findings),
+        "severity_summary": sev_counts,
+        "posture_score": posture_score,
+        "skills_executed": len(selected),
+        "skill_summaries": skill_summaries,
+        "determinism_verified": all_det_ok,
+        "determinism_sha256": batch_sha,
+        "findings": combined_findings[:400],
+    }
+
+    md = _format_markdown_report(report)
+    _append_audit_history({
+        "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "skill": f"batch:{domain}",
+        "title": label,
+        "target": str(target),
+        "files_scanned": max_files,
+        "findings_count": len(combined_findings),
+        "severity_summary": sev_counts,
+        "posture_score": posture_score,
+        "determinism_verified": all_det_ok,
+        "determinism_sha256": batch_sha,
+        "elapsed_ms": elapsed_ms,
+    })
+
+    return {
+        "ok": True,
+        "batch": True,
+        "elapsed_ms": elapsed_ms,
+        "posture_score": posture_score,
+        "report": report,
+        "markdown": md,
         "history": load_audit_history()[:12],
     }

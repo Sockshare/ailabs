@@ -547,12 +547,26 @@ def run_agent_turn(
 
         # Execute every tool call with PreToolUse & PostToolUse lifecycle hooks!
         tool_results_out: List[Dict[str, Any]] = []
+        import difflib
+
         paused_for_modal = False
         for tc in tcalls:
             tname = tc["name"]
             targs = tc.get("arguments") or {}
             tc_id = tc.get("id") or "call_1"
             _emit({"type": "status", "text": f"Running tool: {tname}..."})
+            _emit({"type": "tool_start", "id": tc_id, "name": tname, "arguments": targs})
+
+            target_edit_path: Optional[Path] = None
+            before_edit_txt: Optional[str] = None
+            if tname in ("write_to_file", "replace_file_content", "multi_replace_file_content"):
+                raw_tf = str(targs.get("TargetFile") or "").strip()
+                if raw_tf:
+                    cand_p = Path(raw_tf)
+                    if not cand_p.is_absolute():
+                        cand_p = (ws_dir / cand_p).resolve()
+                    target_edit_path = cand_p
+                    before_edit_txt = cand_p.read_text(encoding="utf-8", errors="replace") if cand_p.is_file() else ""
 
             pre_hook = run_lifecycle_hooks(
                 "PreToolUse",
@@ -591,7 +605,44 @@ def run_agent_turn(
                     discovered_hooks=customizations["hooks"],
                 )
 
-            tool_results_out.append({"id": tc_id, "name": tname, "arguments": targs, "output": out_str})
+            diff_str = ""
+            if target_edit_path is not None and before_edit_txt is not None and target_edit_path.is_file():
+                after_edit_txt = target_edit_path.read_text(encoding="utf-8", errors="replace")
+                if after_edit_txt != before_edit_txt:
+                    diff_lines = list(
+                        difflib.unified_diff(
+                            before_edit_txt.splitlines(),
+                            after_edit_txt.splitlines(),
+                            fromfile=f"a/{target_edit_path.name}",
+                            tofile=f"b/{target_edit_path.name}",
+                            lineterm="",
+                            n=2,
+                        )
+                    )
+                    diff_str = "\n".join(diff_lines[:140])
+
+            tr_entry: Dict[str, Any] = {
+                "id": tc_id,
+                "name": tname,
+                "arguments": targs,
+                "output": out_str,
+            }
+            if diff_str:
+                tr_entry["diff"] = diff_str
+                tr_entry["file_path"] = str(target_edit_path)
+
+            tool_results_out.append(tr_entry)
+            _emit(
+                {
+                    "type": "tool_result",
+                    "id": tc_id,
+                    "name": tname,
+                    "output_preview": out_str[:1600],
+                    "diff": diff_str,
+                    "file_path": str(target_edit_path) if target_edit_path else "",
+                    "blocked": not pre_hook["allowed"],
+                }
+            )
             if tname in ("ask_question", "ask_permission"):
                 paused_for_modal = True
 

@@ -12,8 +12,8 @@
   <main class="page-shell">
     <div class="page-header">
       <div>
-        <h1 class="page-title">Security Audit Runner &amp; Auto-Remediation</h1>
-        <p class="page-subtitle">Run any of the 31 built-in deterministic cybersecurity skills with SHA-256 verification, generate surgical AI patches with diff preview, apply/undo cleanly, and re-scan to prove resolution.</p>
+        <h1 class="page-title">Security &amp; Code Quality Audit Runner</h1>
+        <p class="page-subtitle">Run any of the 41 built-in deterministic skills individually OR launch a parallel Batch Domain / Full-Repo Suite scan with 0–100 Posture Score and closed-loop ✨ Fix with AI.</p>
       </div>
       <div class="row" id="audit-export-actions" style="display:none;">
         <button id="btn-dl-md" type="button" class="btn btn-secondary btn-sm">Download .md</button>
@@ -21,11 +21,16 @@
       </div>
     </div>
 
-    <!-- Clean Single-Row Runner Bar -->
+    <!-- Clean Single-Row Runner Bar (Single Skill OR Parallel Batch Domain / Full Suite) -->
     <div class="guardrails-bar">
-      <div class="row row-wrap" style="flex:1;">
-        <select id="audit-skill-select" class="select select-inline" style="min-width:290px;" title="Choose a Built-in Cybersecurity Skill"></select>
-        <input id="audit-target-path" type="text" class="input" style="max-width:380px;" placeholder="/path/to/target/directory" />
+      <div class="row row-wrap" style="flex:1;gap:8px;">
+        <div class="segmented" id="audit-run-mode">
+          <button type="button" class="seg-btn active" data-rmode="single">Single Skill</button>
+          <button type="button" class="seg-btn" data-rmode="batch">Batch Suite</button>
+        </div>
+        <select id="audit-skill-select" class="select select-inline" style="min-width:270px;" title="Choose a Built-in Auditor Skill"></select>
+        <select id="audit-domain-select" class="select select-inline" style="min-width:270px;display:none;" title="Choose Domain or Full Repository Suite"></select>
+        <input id="audit-target-path" type="text" class="input" style="max-width:340px;" placeholder="/path/to/target/directory" />
       </div>
       <button id="btn-run-audit" type="button" class="btn btn-primary btn-sm">Run Deterministic Audit</button>
     </div>
@@ -39,7 +44,7 @@
         <div class="sev-tile sev-high"><div class="sev-num" id="sev-high">0</div><div class="sev-lbl">High</div></div>
         <div class="sev-tile sev-med"><div class="sev-num" id="sev-med">0</div><div class="sev-lbl">Medium</div></div>
         <div class="sev-tile"><div class="sev-num" id="sev-low">0</div><div class="sev-lbl">Low / Info</div></div>
-        <div class="sev-tile sev-ok"><div class="sev-num" id="sev-sha">—</div><div class="sev-lbl" id="sev-sha-lbl">SHA-256 Determinism</div></div>
+        <div class="sev-tile sev-ok"><div class="sev-num" id="sev-sha">—</div><div class="sev-lbl" id="sev-sha-lbl">Posture / SHA-256</div></div>
       </div>
 
       <div class="card" style="margin-bottom:20px;">

@@ -23,7 +23,7 @@ from ailabs.audit_remediator import (
     undo_remediation_patch,
     verify_finding_resolved,
 )
-from ailabs.audit_runner import list_runnable_audits, load_audit_history, run_security_audit
+from ailabs.audit_runner import list_audit_domains, list_runnable_audits, load_audit_history, run_batch_audit, run_security_audit
 from ailabs.brain import (
     APP_DATA_DIR,
     BRAIN_ROOT,
@@ -38,9 +38,16 @@ from ailabs.brain import (
     save_conversation_metadata,
     truncate_transcript_from_step,
 )
-from ailabs.customizations import discover_all_customizations, save_customization_item
+from ailabs.customizations import (
+    delete_workspace_hook,
+    delete_workspace_rule,
+    discover_all_customizations,
+    save_customization_item,
+    save_workspace_hook,
+)
 from ailabs.doc_parser import extract_from_base64
 from ailabs.guardrails_lab import list_guardrail_scenarios, run_guardrail_evaluation
+from ailabs.http_tester import test_http_endpoint
 from ailabs.knowledge_base import (
     add_knowledge_binary_document,
     add_knowledge_document,
@@ -75,6 +82,7 @@ from ailabs.sidecars import (
     start_sidecar_scheduler,
     toggle_sidecar,
 )
+from ailabs.skill_manager import delete_custom_skill, export_skill_zip, import_skill_package
 from ailabs.skillforge_mount import handle_skillforge_delete, handle_skillforge_get, handle_skillforge_post
 from ailabs.terminal_runner import kill_terminal_run, run_code_snippet, stream_terminal_command
 from ailabs.tools import get_active_subagents, get_background_tasks, get_native_tool_declarations
@@ -179,10 +187,27 @@ class AiLabsRequestHandler(BaseHTTPRequestHandler):
             self._send_json(
                 {
                     "skills": list_runnable_audits(),
+                    "domains": list_audit_domains(),
                     "history": load_audit_history()[:15],
                     "default_target": str(ROOT_DIR / "ailabs"),
                 }
             )
+            return
+
+        if route == "/api/skills/export":
+            try:
+                sname = qs.get("name", [""])[0]
+                ws = qs.get("workspace", [str(ROOT_DIR)])[0]
+                zip_name, zip_bytes = export_skill_zip(sname, workspace_dir=ws)
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Type", "application/zip")
+                self.send_header("Content-Disposition", f'attachment; filename="{zip_name}"')
+                self.send_header("Content-Length", str(len(zip_bytes)))
+                self.send_header("Access-Control-Allow-Origin", "*")
+                self.end_headers()
+                self.wfile.write(zip_bytes)
+            except Exception as exc:  # noqa: BLE001
+                self._send_json({"error": str(exc)}, status=HTTPStatus.NOT_FOUND)
             return
 
         if route == "/api/knowledge":
@@ -466,6 +491,48 @@ class AiLabsRequestHandler(BaseHTTPRequestHandler):
                     verify_determinism=bool(body.get("verify_determinism", True)),
                 )
                 self._send_json(res)
+            except Exception as exc:  # noqa: BLE001
+                self._send_json({"error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
+            return
+
+        if route == "/api/audits/batch":
+            try:
+                res = run_batch_audit(
+                    domain=str(body.get("domain") or "ALL"),
+                    target_path=body.get("target_path"),
+                    skill_slugs=body.get("skill_slugs"),
+                )
+                self._send_json(res)
+            except Exception as exc:  # noqa: BLE001
+                self._send_json({"error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
+            return
+
+        if route == "/api/skills/import":
+            try:
+                res = import_skill_package(
+                    workspace_dir=body.get("workspace") or str(ROOT_DIR),
+                    scope=str(body.get("scope") or "shared"),
+                    filename=str(body.get("filename") or ""),
+                    b64_data=body.get("base64"),
+                    raw_markdown=body.get("markdown"),
+                    raw_url=body.get("url"),
+                )
+                self._send_json(res)
+            except Exception as exc:  # noqa: BLE001
+                self._send_json({"error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
+            return
+
+        if route == "/api/http/test":
+            try:
+                self._send_json(test_http_endpoint(body))
+            except Exception as exc:  # noqa: BLE001
+                self._send_json({"error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
+            return
+
+        if route == "/api/hooks":
+            try:
+                ws = body.get("workspace") or str(ROOT_DIR)
+                self._send_json(save_workspace_hook(ws, body))
             except Exception as exc:  # noqa: BLE001
                 self._send_json({"error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
             return
@@ -825,6 +892,27 @@ class AiLabsRequestHandler(BaseHTTPRequestHandler):
             res = delete_workspace_mcp_server(ws, sname)
             res["servers"] = discover_all_customizations(ws).get("mcp_servers") or {}
             self._send_json(res)
+            return
+        if route == "/api/skills/custom":
+            try:
+                sp = qs.get("path", [""])[0]
+                ws = qs.get("workspace", [str(ROOT_DIR)])[0]
+                self._send_json(delete_custom_skill(sp, workspace_dir=ws))
+            except Exception as exc:  # noqa: BLE001
+                self._send_json({"error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
+            return
+        if route == "/api/rules":
+            try:
+                rp = qs.get("path", [""])[0]
+                ws = qs.get("workspace", [str(ROOT_DIR)])[0]
+                self._send_json(delete_workspace_rule(rp, workspace_dir=ws))
+            except Exception as exc:  # noqa: BLE001
+                self._send_json({"error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
+            return
+        if route == "/api/hooks":
+            hname = qs.get("name", [""])[0]
+            ws = qs.get("workspace", [str(ROOT_DIR)])[0]
+            self._send_json(delete_workspace_hook(ws, hname))
             return
         if route == "/api/ollama/model":
             mname = qs.get("name", [""])[0]

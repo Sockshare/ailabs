@@ -14,17 +14,17 @@ const DOC_CHAPTERS = [
       <table class="data-table">
         <thead><tr><th>Page</th><th>URL</th><th>Purpose</th></tr></thead>
         <tbody>
-          <tr><td><strong>Prompting</strong></td><td><code>/</code></td><td>Live SSE streaming + Stop, ▶ Run Python/Bash code blocks, .pdf/.docx/.xlsx/.zip &amp; vision attachments, personas, Web &amp; Local RAG grounding</td></tr>
-          <tr><td><strong>Skills</strong></td><td><code>/skills</code></td><td>Gallery of Built-in Skills (33, including 31 Cybersecurity) and Your Created Skills with slide-over inspector &amp; one-click Run Audit</td></tr>
-          <tr><td><strong>Audits</strong></td><td><code>/audits</code></td><td>Deterministic Security Audit Runner (31 skills) + closed-loop ✨ Fix with AI (diff preview, apply/undo patch, deterministic re-scan verification)</td></tr>
+          <tr><td><strong>Prompting</strong></td><td><code>/</code></td><td>Live SSE token + tool-call streaming (inline unified diffs), Stop, ▶ Run code blocks, .pdf/.docx/.xlsx/.zip &amp; vision attachments, personas, Web &amp; Local RAG</td></tr>
+          <tr><td><strong>Skills</strong></td><td><code>/skills</code></td><td>Gallery of 43 Built-in Skills (34 Cybersecurity + 7 Engineering/Data/AI + 2 Core) &amp; Your Created Skills, plus Import (.zip/.md/URL), Export (.zip), &amp; Delete</td></tr>
+          <tr><td><strong>Audits</strong></td><td><code>/audits</code></td><td>Single-Skill &amp; Parallel Batch Suite Runner (41 deterministic auditors, 0–100 Posture Score) + closed-loop ✨ Fix with AI &amp; Re-Scan Verification</td></tr>
           <tr><td><strong>Automations</strong></td><td><code>/automations</code></td><td>Chainable multi-step Workflow Pipelines (Audit → Shell → RAG → LLM) with live SSE streaming + Scheduled Background Monitors &amp; Jobs</td></tr>
           <tr><td><strong>Builder</strong></td><td><code>/builder</code></td><td>Create Markdown skills, compile apps/presets with embedded SkillForge, or run orchestrators &amp; trigger optimizers</td></tr>
           <tr><td><strong>Arena</strong></td><td><code>/arena</code></td><td>Side-by-side Model Arena comparing two local or cloud models on quality, latency, and tokens/sec with live voting</td></tr>
           <tr><td><strong>Knowledge</strong></td><td><code>/knowledge</code></td><td>Local RAG Knowledge Base (Ollama <code>nomic-embed-text:latest</code>) parsing .pdf, .docx, .xlsx, .zip, Markdown, and local folders</td></tr>
           <tr><td><strong>Guardrails</strong></td><td><code>/guardrails</code></td><td>Defensive OWASP LLM Top 10 &amp; Agentic testing bench on local Ollama comparing Raw vs. 4-Layer Hardened defenses</td></tr>
-          <tr><td><strong>Workspace</strong></td><td><code>/workspace</code></td><td>Code editor, Interactive Live Streaming Terminal (SSE + Kill + History), and Artifacts / JSONL Transcript inspector</td></tr>
+          <tr><td><strong>Workspace</strong></td><td><code>/workspace</code></td><td>Code editor, Interactive Live Streaming Terminal (SSE + Kill + History), Live HTTP / API &amp; Passive Security Header Tester, and Artifacts / Transcripts</td></tr>
           <tr><td><strong>Docs</strong></td><td><code>/docs</code></td><td>Focused chapter-by-chapter documentation, CLI commands, and live runtime telemetry</td></tr>
-          <tr><td><strong>Settings</strong></td><td><code>/settings</code></td><td>AI Providers &amp; Keys, Ollama RAM/Model Manager, Model Tiers, Live MCP Server Manager &amp; Interactive Tool Tester, and Hooks</td></tr>
+          <tr><td><strong>Settings</strong></td><td><code>/settings</code></td><td>AI Providers &amp; Keys, Ollama RAM/Model Manager, Model Tiers, Live MCP Inspector, and Interactive Project Rules &amp; Custom PreToolUse Hooks Editor</td></tr>
         </tbody>
       </table>
       <h3>Keyboard Shortcuts</h3>
@@ -71,9 +71,9 @@ const DOC_CHAPTERS = [
         <li><strong>JSON Registries:</strong> <code>skills.json</code>, <code>agents.json</code>, <code>plugins.json</code></li>
         <li><strong>Global Machine Config:</strong> <code>~/.ailabs/config/skills/</code></li>
         <li><strong>Skill Builder Workspaces:</strong> <code>skills_workspace/</code> (<code>skillforge_embedded</code>) and sibling <code>skillforge-ai/skills_workspace/</code></li>
-        <li><strong>Built-in Suite:</strong> <code>builtin/skills/</code> (33 built-in skills shipped in every clone)</li>
+        <li><strong>Built-in Suite:</strong> <code>builtin/skills/</code> (43 built-in skills shipped in every clone)</li>
       </ol>
-      <p>Visit the <a href="/skills" style="color:var(--cyan);">Skills Showcase</a> and filter by <strong>My Created</strong> or <strong>Built-in</strong> to inspect any skill or launch it directly in Prompting.</p>`
+      <p>Visit the <a href="/skills" style="color:var(--cyan);">Skills Showcase</a> to filter by <strong>My Created</strong>, <strong>Cybersecurity</strong>, or <strong>Engineering &amp; AI</strong>, import portable <code>.zip</code> / <code>SKILL.md</code> / raw URLs, or export any skill as a <code>.zip</code> bundle.</p>`
   },
   {
     id: "builder",
@@ -90,20 +90,21 @@ const DOC_CHAPTERS = [
   },
   {
     id: "security",
-    title: "Cybersecurity Skills (31)",
+    title: "Deterministic Auditors (41)",
     html: () => `
-      <h2>31 Built-in Defensive Cybersecurity &amp; InfoSec Skills</h2>
-      <p>Every clone of AiLabs ships with 31 clean-room defensive security skills under <code>builtin/skills/</code>. Each includes both a <code>SKILL.md</code> playbook and a zero-dependency executable <code>scripts/audit.py</code> with canonical SHA-256 verification.</p>
+      <h2>41 Built-in Deterministic Security, Engineering &amp; AI Auditors</h2>
+      <p>Every clone of AiLabs ships with 43 clean-room built-in skills under <code>builtin/skills/</code>, including <strong>41 runnable deterministic auditors</strong> (<code>SKILL.md</code> + zero-dependency <code>scripts/audit.py</code> with canonical SHA-256 verification) runnable individually or as parallel domain suites on <a href="/audits" style="color:var(--cyan);">/audits</a>.</p>
       <ul>
-        <li><strong>AppSec &amp; SAST (6):</strong> <code>owasp-top10-code-auditor</code>, <code>secrets-and-credential-scanner</code>, <code>auth-and-jwt-security-reviewer</code>, <code>api-security-owasp-auditor</code>, <code>crypto-hygiene-auditor</code>, <code>threat-model-stride-architect</code></li>
+        <li><strong>AppSec &amp; SAST (8):</strong> <code>owasp-top10-code-auditor</code>, <code>secrets-and-credential-scanner</code>, <code>auth-and-jwt-security-reviewer</code>, <code>api-security-owasp-auditor</code>, <code>crypto-hygiene-auditor</code>, <code>threat-model-stride-architect</code>, <code>web-headers-and-tls-posture-auditor</code>, <code>mobile-and-electron-security-auditor</code></li>
         <li><strong>CloudSec, K8s &amp; IaC (5):</strong> <code>aws-iam-least-privilege-auditor</code>, <code>k8s-zero-trust-network-verifier</code>, <code>terraform-iac-security-scanner</code>, <code>dockerfile-and-container-hardener</code>, <code>gcp-iam-and-vpcsc-auditor</code></li>
-        <li><strong>Supply Chain &amp; CI/CD (3):</strong> <code>cicd-github-actions-hardener</code>, <code>sbom-and-cve-dependency-triage</code>, <code>slsa-artifact-attestation-verifier</code></li>
+        <li><strong>Supply Chain &amp; CI/CD (4):</strong> <code>cicd-github-actions-hardener</code>, <code>sbom-and-cve-dependency-triage</code>, <code>slsa-artifact-attestation-verifier</code>, <code>oss-license-and-supply-chain-auditor</code></li>
         <li><strong>SOC &amp; Blue Team (6):</strong> <code>siem-log-and-ioc-hunter</code>, <code>mitre-attack-mapper</code>, <code>sigma-and-yara-rule-author</code>, <code>phishing-and-email-header-analyzer</code>, <code>incident-response-playbook-runner</code>, <code>pcap-and-network-triage</code></li>
-        <li><strong>AI &amp; Agentic Security (3):</strong> <code>agent-skill-and-mcp-security-auditor</code>, <code>llm-prompt-injection-redteam-tester</code>, <code>rag-access-control-and-pii-auditor</code></li>
+        <li><strong>AI, Data &amp; Agentic Security (5):</strong> <code>agent-skill-and-mcp-security-auditor</code>, <code>llm-prompt-injection-redteam-tester</code>, <code>rag-access-control-and-pii-auditor</code>, <code>dataset-quality-and-pii-leakage-auditor</code>, <code>prompt-and-tool-schema-auditor</code></li>
+        <li><strong>Code Quality &amp; Engineering (5):</strong> <code>dead-code-and-complexity-auditor</code>, <code>performance-and-memory-hotspot-auditor</code>, <code>sql-and-schema-migration-auditor</code>, <code>test-coverage-and-flaky-test-auditor</code>, <code>repo-release-readiness-auditor</code></li>
         <li><strong>InfoSec GRC, Identity &amp; Privacy (8):</strong> <code>soc2-continuous-control-monitor</code>, <code>gdpr-pii-dataflow-lineage-scanner</code>, <code>nist-csf-and-800-53-mapper</code>, <code>iso27001-and-cis-benchmark-auditor</code>, <code>uar-access-group-auditor</code>, <code>zero-standing-privilege-checker</code>, <code>vuln-sla-and-7gate-validator</code>, <code>compliance-master-orchestrator</code></li>
       </ul>
       <h3>Standalone CLI Example</h3>
-      <pre class="code-block">python3 builtin/skills/owasp-top10-code-auditor/scripts/audit.py --target ./ailabs --verify-determinism --format markdown</pre>`
+      <pre class="code-block">python3 builtin/skills/dead-code-and-complexity-auditor/scripts/audit.py --target ./ailabs --verify-determinism --format markdown</pre>`
   },
   {
     id: "guardrails",

@@ -217,26 +217,94 @@ async function loadAllSettings() {
 
   if (cResp.ok) {
     const c = await cResp.json();
-    const hooks = c.hooks || [];
-    const sidecars = c.sidecars || [];
-    const mcpNames = Object.keys(c.mcp_servers || {});
-    document.getElementById("hooks-sidecars-box").innerHTML = `
-      <div class="field">
-        <div class="field-label">Built-in Safety Hooks</div>
-        <p class="muted">Active — blocks destructive <code>rm -rf /</code>, <code>cd</code> shell commands, and supports custom <code>exit 2</code> PreToolUse blockers.</p>
-      </div>
-      <div class="field">
-        <div class="field-label">Workspace Hooks (${hooks.length})</div>
-        <p class="muted">${hooks.length ? hooks.map((h) => `<code>${esc(h.name || h.event)}</code>`).join(", ") : "None configured in <code>.ailabs/hooks.json</code>."}</p>
-      </div>
-      <div class="field">
-        <div class="field-label">Configured MCP Servers (${mcpNames.length})</div>
-        <p class="muted">${mcpNames.length ? mcpNames.map((n) => `<code>${esc(n)}</code>`).join(", ") : "No external MCP servers configured in <code>mcp_config.json</code>."}</p>
-      </div>
-      <div class="field">
-        <div class="field-label">Background Sidecars (${sidecars.length})</div>
-        <p class="muted">${sidecars.length ? sidecars.map((s) => `<code>${esc(s.id)}</code>`).join(", ") : "No background sidecars active."}</p>
+    renderRulesAndHooks(c);
+  }
+}
+
+function renderRulesAndHooks(c) {
+  const rulesEl = document.getElementById("rules-active-list");
+  const hooksEl = document.getElementById("hooks-active-list");
+  const rules = c.rules || [];
+  const hooks = c.hooks || [];
+
+  if (rulesEl) {
+    if (rules.length === 0) {
+      rulesEl.innerHTML = `<div class="muted-sm">No workspace or personal rules found yet. Add one above to inject persistent guidance into every LLM prompt.</div>`;
+    } else {
+      rulesEl.innerHTML = rules
+        .map((r) => {
+          const isBuiltin = r.scope === "builtin";
+          const preview = String(r.content || "").replace(/^---[\s\S]*?---\s*/, "").trim().slice(0, 140);
+          return `
+          <div class="tree-row" style="padding:10px 12px;border:1px solid var(--border);margin-bottom:6px;align-items:flex-start;gap:10px;cursor:default;">
+            <div style="min-width:0;flex:1;">
+              <div class="row" style="gap:6px;flex-wrap:wrap;">
+                <strong style="color:var(--text);">${esc(r.name || "rule")}</strong>
+                <span class="tag tag-slate">${esc(r.scope || "project")}</span>
+                ${r.trigger ? `<span class="tag tag-cyan">${esc(r.trigger)}</span>` : ""}
+              </div>
+              <div class="muted-sm" style="font-family:var(--font-mono);font-size:0.74rem;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(r.display_path || r.path || "")}</div>
+              ${preview ? `<div class="muted-sm" style="margin-top:4px;font-size:0.78rem;">${esc(preview)}${preview.length >= 140 ? "…" : ""}</div>` : ""}
+            </div>
+            <div class="row" style="gap:6px;flex-shrink:0;">
+              <a href="/workspace?file=${encodeURIComponent(r.path || "")}" class="btn btn-secondary btn-xs">Edit</a>
+              ${isBuiltin ? "" : `<button type="button" class="btn btn-danger-ghost btn-xs js-rule-del" data-path="${esc(r.path || "")}" data-name="${esc(r.name || "")}">Delete</button>`}
+            </div>
+          </div>`;
+        })
+        .join("");
+
+      rulesEl.querySelectorAll(".js-rule-del").forEach((b) => {
+        b.addEventListener("click", async () => {
+          if (!window.confirm(`Delete project rule "${b.dataset.name}"?`)) return;
+          const resp = await fetch(`/api/rules?path=${encodeURIComponent(b.dataset.path)}`, { method: "DELETE" });
+          if (resp.ok) await loadAllSettings();
+        });
+      });
+    }
+  }
+
+  if (hooksEl) {
+    const builtinCard = `
+      <div class="tree-row" style="padding:10px 12px;border:1px solid var(--border);margin-bottom:6px;cursor:default;">
+        <div style="min-width:0;flex:1;">
+          <div class="row" style="gap:6px;flex-wrap:wrap;">
+            <strong style="color:var(--text);">builtin_catastrophic_guard</strong>
+            <span class="tag tag-emerald">ALWAYS ACTIVE</span>
+            <span class="tag tag-slate">PreToolUse · run_command</span>
+          </div>
+          <div class="muted-sm" style="margin-top:3px;">Deterministically blocks destructive <code>rm -rf /</code>, <code>mkfs</code>, <code>dd of=/dev/</code>, fork bombs, and raw <code>cd</code> shell commands.</div>
+        </div>
       </div>`;
+
+    const customCards = hooks
+      .map(
+        (h) => `
+      <div class="tree-row" style="padding:10px 12px;border:1px solid var(--border);margin-bottom:6px;cursor:default;">
+        <div style="min-width:0;flex:1;">
+          <div class="row" style="gap:6px;flex-wrap:wrap;">
+            <strong style="color:var(--text);">${esc(h.name || "custom-hook")}</strong>
+            <span class="tag tag-amber">${esc(h.event || "PreToolUse")}</span>
+            <span class="tag tag-slate">${esc(h.matcher || "*")}</span>
+          </div>
+          <div class="muted-sm" style="font-family:var(--font-mono);font-size:0.76rem;margin-top:3px;">
+            ${h.deny_regex ? `deny_regex: /${esc(h.deny_regex)}/` : `command: ${esc(h.command || "")}`}
+          </div>
+          ${h.reason ? `<div class="muted-sm" style="margin-top:2px;">${esc(h.reason)}</div>` : ""}
+        </div>
+        <button type="button" class="btn btn-danger-ghost btn-xs js-hook-del" data-name="${esc(h.name || "")}">Delete</button>
+      </div>`
+      )
+      .join("");
+
+    hooksEl.innerHTML = builtinCard + customCards;
+    hooksEl.querySelectorAll(".js-hook-del").forEach((b) => {
+      b.addEventListener("click", async () => {
+        if (!window.confirm(`Delete guardrail hook "${b.dataset.name}"?`)) return;
+        const resp = await fetch(`/api/hooks?name=${encodeURIComponent(b.dataset.name)}`, { method: "DELETE" });
+        if (resp.ok) await loadAllSettings();
+      });
+    });
   }
 }
 
@@ -512,6 +580,77 @@ document.addEventListener("DOMContentLoaded", async () => {
     } catch (_) {}
   });
 
+  document.getElementById("btn-save-rule")?.addEventListener("click", async () => {
+    const name = document.getElementById("rule-name").value.trim();
+    const scope = document.getElementById("rule-scope").value || "project";
+    const content = document.getElementById("rule-content").value.trim();
+    const msg = document.getElementById("rule-save-msg");
+    if (!name || !content) {
+      msg.textContent = "Rule slug and content are required.";
+      msg.style.color = "#fca5a5";
+      return;
+    }
+    const resp = await fetch("/api/customizations", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        item_type: "rule",
+        scope,
+        name,
+        description: name,
+        content
+      })
+    });
+    const data = await resp.json();
+    if (resp.ok && data.saved) {
+      msg.textContent = `Saved rule "${name}" (${scope}).`;
+      msg.style.color = "#6ee7b7";
+      document.getElementById("rule-name").value = "";
+      document.getElementById("rule-content").value = "";
+      await loadAllSettings();
+    } else {
+      msg.textContent = data.error || "Could not save rule.";
+      msg.style.color = "#fca5a5";
+    }
+  });
+
+  document.getElementById("btn-save-hook")?.addEventListener("click", async () => {
+    const name = document.getElementById("hook-name").value.trim();
+    const matcher = document.getElementById("hook-matcher").value.trim() || "*";
+    const deny_regex = document.getElementById("hook-regex").value.trim();
+    const reason = document.getElementById("hook-reason").value.trim();
+    const msg = document.getElementById("hook-save-msg");
+    if (!name || !deny_regex) {
+      msg.textContent = "Hook name and deny regex are required.";
+      msg.style.color = "#fca5a5";
+      return;
+    }
+    const resp = await fetch("/api/hooks", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name,
+        event: "PreToolUse",
+        matcher,
+        deny_regex,
+        reason
+      })
+    });
+    const data = await resp.json();
+    if (resp.ok && data.ok) {
+      msg.textContent = `Saved guardrail hook "${data.hook.name}".`;
+      msg.style.color = "#6ee7b7";
+      document.getElementById("hook-name").value = "";
+      document.getElementById("hook-regex").value = "";
+      document.getElementById("hook-reason").value = "";
+      await loadAllSettings();
+    } else {
+      msg.textContent = data.error || "Could not save hook.";
+      msg.style.color = "#fca5a5";
+    }
+  });
+
   await Promise.all([loadAllSettings(), loadOllamaManager(), loadMcpManager()]);
   if (window.location.hash === "#mcp") switchSettingsPane("mcp");
+  if (window.location.hash === "#hooks") switchSettingsPane("hooks");
 });

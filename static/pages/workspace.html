@@ -13,6 +13,7 @@
     <div class="segmented" id="ws-mode-tabs">
       <button type="button" class="seg-btn active" data-mode="editor">Code Editor</button>
       <button type="button" class="seg-btn" data-mode="terminal">Live Terminal</button>
+      <button type="button" class="seg-btn" data-mode="api">API &amp; Header Tester</button>
       <button type="button" class="seg-btn" data-mode="artifacts">Artifacts &amp; Transcripts</button>
     </div>
     <span id="ws-status-text" class="muted-sm"></span>
@@ -68,6 +69,70 @@
         <input id="term-cmd-input" type="text" class="input" style="font-family:var(--font-mono);" placeholder="Enter shell command (e.g. pytest, git diff --stat, python3 script.py) — Enter to run, ↑/↓ history" />
         <button id="btn-term-run" type="button" class="btn btn-primary btn-sm">▶ Run</button>
         <button id="btn-term-kill" type="button" class="btn btn-stop btn-sm" style="display:none;">■ Kill</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- VIEW 3: LIVE HTTP / API ENDPOINT & PASSIVE SECURITY HEADER TESTER (B4) -->
+  <div id="ws-view-api" style="display:none;flex:1;min-height:0;overflow-y:auto;">
+    <div class="page-shell">
+      <div class="row-between" style="margin-bottom:16px;flex-wrap:wrap;gap:10px;">
+        <div>
+          <h2 style="font-size:1.2rem;font-weight:700;">Live HTTP / API Endpoint &amp; Security Header Tester</h2>
+          <p class="muted-sm">Test local or staging REST APIs and passively grade HTTP security headers (CSP, HSTS, CORS, Cookies, X-Frame-Options).</p>
+        </div>
+        <div class="row row-wrap" style="gap:6px;">
+          <button type="button" class="btn btn-ghost btn-xs js-api-preset" data-url="http://127.0.0.1:8120/api/health">AiLabs /api/health</button>
+          <button type="button" class="btn btn-ghost btn-xs js-api-preset" data-url="http://127.0.0.1:5000">Run Nexus (:5000)</button>
+          <button type="button" class="btn btn-ghost btn-xs js-api-preset" data-url="http://127.0.0.1:11434/api/tags">Ollama /api/tags</button>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom:18px;">
+        <div class="row row-wrap" style="gap:8px;margin-bottom:12px;">
+          <select id="api-method" class="select select-inline" style="min-width:105px;">
+            <option value="GET">GET</option>
+            <option value="POST">POST</option>
+            <option value="PUT">PUT</option>
+            <option value="PATCH">PATCH</option>
+            <option value="DELETE">DELETE</option>
+            <option value="HEAD">HEAD</option>
+            <option value="OPTIONS">OPTIONS</option>
+          </select>
+          <input id="api-url" type="text" class="input" style="flex:1;font-family:var(--font-mono);" value="http://127.0.0.1:8120/api/health" placeholder="http://127.0.0.1:8000/api/..." />
+          <button id="btn-api-send" type="button" class="btn btn-primary btn-sm">▶ Send Request</button>
+        </div>
+        <div class="grid-2" style="gap:12px;">
+          <div>
+            <label class="field-label" for="api-headers">Request Headers (JSON)</label>
+            <textarea id="api-headers" class="textarea" rows="3" style="font-family:var(--font-mono);font-size:0.79rem;">{}</textarea>
+          </div>
+          <div>
+            <label class="field-label" for="api-body">Request Body (for POST/PUT/PATCH)</label>
+            <textarea id="api-body" class="textarea" rows="3" style="font-family:var(--font-mono);font-size:0.79rem;" placeholder='{"key": "value"}'></textarea>
+          </div>
+        </div>
+      </div>
+
+      <div id="api-result-area" style="display:none;">
+        <div class="grid-2" style="align-items:start;">
+          <div class="card">
+            <div class="row-between" style="margin-bottom:10px;">
+              <h3 class="card-title" style="margin:0;">HTTP Response</h3>
+              <span id="api-status-badge" class="tag tag-emerald">200 OK</span>
+            </div>
+            <div id="api-resp-meta" class="muted-sm" style="margin-bottom:8px;"></div>
+            <pre id="api-resp-body" class="code-block" style="min-height:220px;max-height:420px;"></pre>
+          </div>
+
+          <div class="card">
+            <div class="row-between" style="margin-bottom:10px;">
+              <h3 class="card-title" style="margin:0;">Passive Security Header Grade</h3>
+              <span id="api-grade-badge" class="tag tag-cyan">Grade —</span>
+            </div>
+            <div id="api-sec-checks"></div>
+          </div>
+        </div>
       </div>
     </div>
   </div>

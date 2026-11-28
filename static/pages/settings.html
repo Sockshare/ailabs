@@ -209,14 +209,63 @@
           </div>
         </section>
 
-        <!-- PANEL 5: GUARDRAIL HOOKS & SIDECARS -->
+        <!-- PANEL 5: ACTIVE PROJECT RULES & CUSTOM PRETOOLUSE HOOKS EDITOR (B5) -->
         <section id="spane-hooks" class="card settings-pane">
-          <div class="row-between" style="margin-bottom:10px;">
-            <h2 class="card-title" style="margin:0;">Guardrail Hooks &amp; Background Sidecars</h2>
-            <a href="/automations?tab=jobs" class="btn btn-primary btn-xs">Open Jobs Dashboard →</a>
+          <div class="row-between" style="margin-bottom:10px;flex-wrap:wrap;gap:8px;">
+            <div>
+              <h2 class="card-title" style="margin:0;">Project Rules &amp; Guardrail Hooks Editor</h2>
+              <p class="muted-sm">Manage persistent workspace rules (<code>AGENTS.md</code> / <code>.ailabs/rules/*.md</code>) injected into every LLM turn and deterministic <code>PreToolUse</code> blockers.</p>
+            </div>
+            <a href="/automations?tab=jobs" class="btn btn-secondary btn-xs">Open Jobs Dashboard →</a>
           </div>
-          <p class="muted" style="margin-bottom:14px;">Deterministic <code>PreToolUse</code> / <code>PostToolUse</code> policies and active background monitors discovered in the current workspace.</p>
-          <div id="hooks-sidecars-box" class="muted">Loading runtime hooks and sidecars...</div>
+
+          <!-- Active Project Rules Editor -->
+          <div class="card" style="background:var(--bg);padding:14px;margin:14px 0;">
+            <div class="field-label" style="margin-bottom:8px;">Create / Update Project Rule (<code>.ailabs/rules/*.md</code>)</div>
+            <div class="grid-2" style="gap:8px;">
+              <input id="rule-name" type="text" class="input" placeholder="Rule slug (e.g. strict-python-typing)" />
+              <select id="rule-scope" class="select">
+                <option value="project">Workspace Project (.ailabs/rules)</option>
+                <option value="shared">Team Shared (.ailabs/shared/rules)</option>
+                <option value="personal">Personal (.ailabs/personal/rules)</option>
+              </select>
+            </div>
+            <div class="field" style="margin-top:8px;">
+              <textarea id="rule-content" class="textarea" rows="3" placeholder="Always write unit tests for new endpoints and never hardcode secrets..."></textarea>
+            </div>
+            <div class="row">
+              <button id="btn-save-rule" type="button" class="btn btn-primary btn-xs">Save Project Rule</button>
+              <span id="rule-save-msg" class="muted-sm"></span>
+            </div>
+          </div>
+
+          <div class="field">
+            <div class="field-label">Active Discovered Rules</div>
+            <div id="rules-active-list" class="muted-sm">Loading active rules...</div>
+          </div>
+
+          <!-- Custom PreToolUse Hooks Editor -->
+          <div class="card" style="background:var(--bg);padding:14px;margin:18px 0 12px;">
+            <div class="field-label" style="margin-bottom:8px;">Add Custom <code>PreToolUse</code> Guardrail Hook (<code>.ailabs/hooks.json</code>)</div>
+            <div class="grid-2" style="gap:8px;">
+              <input id="hook-name" type="text" class="input" placeholder="Hook name (e.g. block-prod-push)" />
+              <input id="hook-matcher" type="text" class="input" value="run_command" placeholder="Tool matcher (e.g. run_command, write_to_file, or *)" />
+            </div>
+            <div class="grid-2" style="gap:8px;margin-top:8px;">
+              <input id="hook-regex" type="text" class="input" style="font-family:var(--font-mono);" placeholder="Deny regex (e.g. git\s+push\s+--force)" />
+              <input id="hook-reason" type="text" class="input" placeholder="Block message shown to agent" />
+            </div>
+            <div class="row" style="margin-top:8px;">
+              <button id="btn-save-hook" type="button" class="btn btn-primary btn-xs">Save Guardrail Hook</button>
+              <span id="hook-save-msg" class="muted-sm"></span>
+            </div>
+          </div>
+
+          <div class="field">
+            <div class="field-label">Active Guardrail Hooks</div>
+            <div id="hooks-active-list" class="muted-sm">Loading hooks...</div>
+          </div>
+          <div id="hooks-sidecars-box" style="display:none;"></div>
         </section>
       </div>
     </div>

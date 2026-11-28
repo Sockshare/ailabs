@@ -178,7 +178,7 @@ async function verifyFixByRescan() {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        skill_slug: latestAuditData.report.skill,
+        skill_slug: activeFinding.skill_slug || latestAuditData.report.skill,
         target_path: document.getElementById("audit-target-path").value.trim(),
         rule_id: activeFinding.rule_id,
         rel_file: activeFinding.file,
@@ -287,6 +287,19 @@ function downloadBlob(content, filename, mime) {
   URL.revokeObjectURL(url);
 }
 
+let auditRunMode = "single";
+
+function setAuditRunMode(mode) {
+  auditRunMode = mode;
+  document.querySelectorAll("#audit-run-mode .seg-btn").forEach((b) => {
+    b.classList.toggle("active", b.dataset.rmode === mode);
+  });
+  document.getElementById("audit-skill-select").style.display = mode === "single" ? "inline-flex" : "none";
+  document.getElementById("audit-domain-select").style.display = mode === "batch" ? "inline-flex" : "none";
+  document.getElementById("btn-run-audit").textContent =
+    mode === "batch" ? "Run Parallel Batch Suite" : "Run Deterministic Audit";
+}
+
 function applyAuditResultToView(data) {
   latestAuditData = data;
   const rep = data.report || {};
@@ -298,8 +311,13 @@ function applyAuditResultToView(data) {
   document.getElementById("sev-high").textContent = String(sev.HIGH || 0);
   document.getElementById("sev-med").textContent = String(sev.MEDIUM || 0);
   document.getElementById("sev-low").textContent = String((sev.LOW || 0) + (sev.INFO || 0));
-  document.getElementById("sev-sha").textContent = rep.determinism_verified ? "PASS" : "CHECK";
-  document.getElementById("sev-sha-lbl").textContent = `SHA-256 ${(rep.determinism_sha256 || "").slice(0, 12)}`;
+  if (typeof rep.posture_score === "number") {
+    document.getElementById("sev-sha").textContent = `${rep.posture_score}/100`;
+    document.getElementById("sev-sha-lbl").textContent = `Posture · ${rep.skills_executed || 0} skills · SHA ${(rep.determinism_sha256 || "").slice(0, 8)}`;
+  } else {
+    document.getElementById("sev-sha").textContent = rep.determinism_verified ? "PASS" : "CHECK";
+    document.getElementById("sev-sha-lbl").textContent = `SHA-256 ${(rep.determinism_sha256 || "").slice(0, 12)}`;
+  }
 
   document.getElementById("audit-report-title").textContent = rep.title || rep.skill || "Audit Findings";
   document.getElementById("audit-report-meta").textContent =
@@ -310,22 +328,33 @@ function applyAuditResultToView(data) {
 }
 
 async function runAudit() {
-  const slug = document.getElementById("audit-skill-select").value;
   const target = document.getElementById("audit-target-path").value.trim();
   const btn = document.getElementById("btn-run-audit");
   const st = document.getElementById("audit-status");
 
   btn.disabled = true;
   btn.textContent = "Scanning...";
-  st.textContent = `Running ${slug} with --verify-determinism...`;
   st.style.color = "#38bdf8";
 
   try {
-    const resp = await fetch("/api/audits/run", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ skill_slug: slug, target_path: target, verify_determinism: true })
-    });
+    let resp;
+    if (auditRunMode === "batch") {
+      const dom = document.getElementById("audit-domain-select").value || "ALL";
+      st.textContent = `Running parallel batch suite (${dom}) with --verify-determinism...`;
+      resp = await fetch("/api/audits/batch", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ domain: dom, target_path: target })
+      });
+    } else {
+      const slug = document.getElementById("audit-skill-select").value;
+      st.textContent = `Running ${slug} with --verify-determinism...`;
+      resp = await fetch("/api/audits/run", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ skill_slug: slug, target_path: target, verify_determinism: true })
+      });
+    }
     const data = await resp.json();
     if (!resp.ok || !data.ok) {
       st.textContent = data.error || "Audit failed.";
@@ -334,14 +363,16 @@ async function runAudit() {
     }
 
     applyAuditResultToView(data);
-    st.textContent = `Audit complete (${data.report?.findings_count || 0} findings, deterministic SHA-256 verified).`;
+    st.textContent = data.batch
+      ? `Batch suite complete: Posture Score ${data.posture_score}/100 · ${data.report?.findings_count || 0} deduplicated findings across ${data.report?.skills_executed || 0} skills.`
+      : `Audit complete (${data.report?.findings_count || 0} findings, deterministic SHA-256 verified).`;
     st.style.color = "#6ee7b7";
   } catch (err) {
     st.textContent = `Error: ${err}`;
     st.style.color = "#fca5a5";
   } finally {
     btn.disabled = false;
-    btn.textContent = "Run Deterministic Audit";
+    btn.textContent = auditRunMode === "batch" ? "Run Parallel Batch Suite" : "Run Deterministic Audit";
   }
 }
 
@@ -375,6 +406,12 @@ document.addEventListener("DOMContentLoaded", async () => {
       )
       .join("");
 
+    const domSel = document.getElementById("audit-domain-select");
+    const doms = data.domains || [];
+    domSel.innerHTML =
+      `<option value="ALL">Full Repository Suite (All ${(data.skills || []).length} Skills)</option>` +
+      doms.map((d) => `<option value="${esc(d.domain)}">${esc(d.domain)} (${d.count} skills)</option>`).join("");
+
     document.getElementById("audit-target-path").value = data.default_target || "";
     renderHistory(data.history || []);
 
@@ -383,6 +420,9 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (preSkill) sel.value = preSkill;
   }
 
+  document.querySelectorAll("#audit-run-mode .seg-btn").forEach((b) => {
+    b.addEventListener("click", () => setAuditRunMode(b.dataset.rmode));
+  });
   document.getElementById("btn-run-audit").addEventListener("click", runAudit);
   document.getElementById("remed-provider").addEventListener("change", (e) => populateRemedModels(e.target.value));
   document.getElementById("btn-close-remed").addEventListener("click", closeRemediationDrawer);
@@ -404,10 +444,10 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   document.getElementById("btn-dl-md").addEventListener("click", () => {
     if (!latestAuditData) return;
-    downloadBlob(latestAuditData.markdown, `${latestAuditData.report.skill || "audit"}-report.md`, "text/markdown");
+    downloadBlob(latestAuditData.markdown, `${(latestAuditData.report.skill || "audit").replace(":", "-")}-report.md`, "text/markdown");
   });
   document.getElementById("btn-dl-json").addEventListener("click", () => {
     if (!latestAuditData) return;
-    downloadBlob(JSON.stringify(latestAuditData.report, null, 2), `${latestAuditData.report.skill || "audit"}-report.json`, "application/json");
+    downloadBlob(JSON.stringify(latestAuditData.report, null, 2), `${(latestAuditData.report.skill || "audit").replace(":", "-")}-report.json`, "application/json");
   });
 });

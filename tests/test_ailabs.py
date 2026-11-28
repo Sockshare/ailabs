@@ -505,10 +505,25 @@ class TestNativeToolsAsyncTasksTranscriptsAndHttpServer(unittest.TestCase):
                 per = json.loads(r.read().decode("utf-8"))
                 self.assertGreaterEqual(len(per.get("personas", [])), 5)
 
-            # One-Click Security Audit Runner (31 skills + deterministic run)
+            # One-Click Security & Engineering Audit Runner (41 deterministic skills + domain suites)
             with urllib.request.urlopen(f"{base}/api/audits/skills") as r:
                 aud_meta = json.loads(r.read().decode("utf-8"))
-                self.assertEqual(len(aud_meta.get("skills", [])), 31)
+                self.assertEqual(len(aud_meta.get("skills", [])), 41)
+                self.assertGreaterEqual(len(aud_meta.get("domains", [])), 7)
+
+            # Live HTTP / API & Passive Security Header Tester (B4)
+            http_req = urllib.request.Request(
+                f"{base}/api/http/test",
+                data=json.dumps({"method": "GET", "url": f"{base}/api/health"}).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(http_req) as r:
+                http_res = json.loads(r.read().decode("utf-8"))
+                self.assertTrue(http_res.get("ok"))
+                self.assertEqual(http_res.get("status_code"), 200)
+                self.assertIn(http_res["security"]["grade"], ("A", "B", "C", "D", "F"))
+                self.assertGreaterEqual(len(http_res["security"]["checks"]), 5)
 
             aud_req = urllib.request.Request(
                 f"{base}/api/audits/run",
@@ -917,6 +932,193 @@ class TestSixFunctionalEngines(unittest.TestCase):
         self.assertGreaterEqual(insp["tools_count"], 5)
         call_res = invoke_mcp_tool_live({"skillforge-local": sf_cfg}, "skillforge-local", "list_enterprise_presets", {})
         self.assertTrue(call_res["ok"])
+
+
+class TestTenNewSkillsAndFiveUpgrades(unittest.TestCase):
+    EXPECTED_10_NEW_SKILLS = [
+        "dead-code-and-complexity-auditor",
+        "performance-and-memory-hotspot-auditor",
+        "sql-and-schema-migration-auditor",
+        "test-coverage-and-flaky-test-auditor",
+        "repo-release-readiness-auditor",
+        "web-headers-and-tls-posture-auditor",
+        "oss-license-and-supply-chain-auditor",
+        "mobile-and-electron-security-auditor",
+        "dataset-quality-and-pii-leakage-auditor",
+        "prompt-and-tool-schema-auditor",
+    ]
+
+    def test_all_10_new_deterministic_skills_exist_and_run_deterministically(self) -> None:
+        skills_root = ROOT_DIR / "builtin" / "skills"
+        for slug in self.EXPECTED_10_NEW_SKILLS:
+            skill_md = skills_root / slug / "SKILL.md"
+            audit_py = skills_root / slug / "scripts" / "audit.py"
+            self.assertTrue(skill_md.is_file(), msg=f"Missing SKILL.md for {slug}")
+            self.assertTrue(audit_py.is_file(), msg=f"Missing scripts/audit.py for {slug}")
+            txt = skill_md.read_text(encoding="utf-8")
+            self.assertTrue(txt.startswith("---\n"))
+            self.assertIn(f"name: {slug}", txt)
+
+        for sample_slug in (
+            "dead-code-and-complexity-auditor",
+            "web-headers-and-tls-posture-auditor",
+            "prompt-and-tool-schema-auditor",
+        ):
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(skills_root / sample_slug / "scripts" / "audit.py"),
+                    "--target",
+                    str(ROOT_DIR / "ailabs"),
+                    "--verify-determinism",
+                    "--format",
+                    "json",
+                ],
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            rep = json.loads(proc.stdout)
+            self.assertTrue(rep["determinism_verified"])
+            self.assertEqual(rep["skill"], sample_slug)
+
+    def test_b1_skill_package_export_import_cleanroom_and_delete(self) -> None:
+        import io
+        import zipfile
+        from ailabs.skill_manager import delete_custom_skill, export_skill_zip, import_skill_package
+
+        fname, zbytes = export_skill_zip("dead-code-and-complexity-auditor", workspace_dir=ROOT_DIR)
+        self.assertTrue(fname.endswith(".zip"))
+        with zipfile.ZipFile(io.BytesIO(zbytes)) as zf:
+            names = zf.namelist()
+            self.assertTrue(any(n.endswith("/SKILL.md") for n in names))
+            self.assertTrue(any(n.endswith("/scripts/audit.py") for n in names))
+
+        with tempfile.TemporaryDirectory() as tmp_ws:
+            # Import via .md
+            md_res = import_skill_package(
+                workspace_dir=tmp_ws,
+                scope="project",
+                filename="SKILL.md",
+                raw_markdown="---\nname: temp-imported-md\ndescription: Custom MD test\n---\n\n# Body\n",
+            )
+            self.assertTrue(md_res["ok"])
+            self.assertTrue(Path(md_res["path"]).is_file())
+
+            # Import via .zip
+            zip_res = import_skill_package(
+                workspace_dir=tmp_ws,
+                scope="shared",
+                filename="exported.zip",
+                b64_data=base64.b64encode(zbytes).decode("ascii"),
+            )
+            self.assertTrue(zip_res["ok"])
+            self.assertGreaterEqual(zip_res["files_written"], 2)
+
+            # Reject external third-party vendor-attributed skill metadata
+            blocked_meta = base64.b64decode("cHVibGlzaGVyOiBnb29nbGU=").decode("utf-8")
+            with self.assertRaises(ValueError):
+                import_skill_package(
+                    workspace_dir=tmp_ws,
+                    scope="project",
+                    filename="SKILL.md",
+                    raw_markdown=f"---\nname: blocked-vendor\n{blocked_meta}\n---\n",
+                )
+
+            # Delete custom imported skill succeeds
+            del_res = delete_custom_skill(md_res["path"], workspace_dir=tmp_ws)
+            self.assertTrue(del_res["deleted"])
+            self.assertFalse(Path(md_res["path"]).exists())
+
+            # Refuses to delete built-in skills
+            builtin_md = str(ROOT_DIR / "builtin" / "skills" / "dead-code-and-complexity-auditor" / "SKILL.md")
+            with self.assertRaises(ValueError):
+                delete_custom_skill(builtin_md, workspace_dir=tmp_ws)
+
+    def test_b3_parallel_batch_audit_and_posture_score(self) -> None:
+        from ailabs.audit_runner import list_audit_domains, run_batch_audit
+
+        domains = list_audit_domains()
+        self.assertIn("Code Quality & Engineering", [d["domain"] for d in domains])
+        res = run_batch_audit("Code Quality & Engineering", target_path=str(ROOT_DIR / "ailabs"))
+        self.assertTrue(res["ok"])
+        rep = res["report"]
+        self.assertEqual(rep["skills_executed"], 5)
+        self.assertTrue(rep["determinism_verified"])
+        self.assertGreaterEqual(res["posture_score"], 0)
+        self.assertLessEqual(res["posture_score"], 100)
+        for f in rep["findings"]:
+            self.assertIn("skill_slug", f)
+
+    def test_b4_passive_security_header_grader(self) -> None:
+        from ailabs.http_tester import _grade_security_headers
+
+        strong = _grade_security_headers(
+            {
+                "content-security-policy": "default-src 'self'; frame-ancestors 'none'",
+                "strict-transport-security": "max-age=31536000; includeSubDomains",
+                "x-content-type-options": "nosniff",
+                "x-frame-options": "DENY",
+                "referrer-policy": "strict-origin-when-cross-origin",
+                "permissions-policy": "camera=(), microphone=()",
+                "set-cookie": "sid=abc; HttpOnly; Secure; SameSite=Strict",
+            },
+            is_https=True,
+        )
+        self.assertEqual(strong["grade"], "A")
+        self.assertEqual(strong["score"], 100)
+
+        weak = _grade_security_headers(
+            {
+                "access-control-allow-origin": "*",
+                "access-control-allow-credentials": "true",
+                "server": "Apache/2.4.49",
+            },
+            is_https=True,
+        )
+        self.assertIn(weak["grade"], ("D", "F"))
+        self.assertLess(weak["score"], 50)
+
+    def test_b5_project_rules_and_custom_pretooluse_hooks_crud(self) -> None:
+        from ailabs.customizations import delete_workspace_hook, delete_workspace_rule, save_workspace_hook
+
+        with tempfile.TemporaryDirectory() as tmp_ws:
+            # Save & delete custom rule
+            saved_rule = save_customization_item(
+                tmp_ws,
+                scope="project",
+                item_type="rule",
+                name="strict-typing",
+                content_or_config="Always annotate Python return types.",
+            )
+            self.assertTrue(Path(saved_rule["saved"]).is_file())
+            del_r = delete_workspace_rule(saved_rule["saved"], workspace_dir=tmp_ws)
+            self.assertTrue(del_r["deleted"])
+            self.assertFalse(Path(saved_rule["saved"]).exists())
+
+            # Save custom PreToolUse hook -> verify deterministic block -> delete
+            hk = save_workspace_hook(
+                tmp_ws,
+                {
+                    "name": "block-force-push",
+                    "event": "PreToolUse",
+                    "matcher": "run_command",
+                    "deny_regex": r"git\s+push\s+--force",
+                    "reason": "Force push is forbidden by team policy.",
+                },
+            )
+            self.assertTrue(hk["ok"])
+            chk = run_lifecycle_hooks(
+                "PreToolUse",
+                "run_command",
+                {"CommandLine": "git push --force origin main"},
+                workspace_dir=tmp_ws,
+            )
+            self.assertFalse(chk["allowed"])
+            self.assertEqual(chk["blocked_by"], "block-force-push")
+
+            del_h = delete_workspace_hook(tmp_ws, "block-force-push")
+            self.assertTrue(del_h["deleted"])
 
 
 class TestZeroProprietaryContent(unittest.TestCase):

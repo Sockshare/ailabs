@@ -34,7 +34,10 @@ const SECURITY_SKILL_SLUGS = new Set([
   "uar-access-group-auditor",
   "zero-standing-privilege-checker",
   "vuln-sla-and-7gate-validator",
-  "compliance-master-orchestrator"
+  "compliance-master-orchestrator",
+  "web-headers-and-tls-posture-auditor",
+  "mobile-and-electron-security-auditor",
+  "oss-license-and-supply-chain-auditor"
 ]);
 
 function esc(s) {

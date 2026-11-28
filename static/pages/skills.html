@@ -16,6 +16,7 @@
         <p id="skills-subtitle" class="page-subtitle">Loading built-in and created skills...</p>
       </div>
       <div class="row">
+        <button id="btn-open-import" type="button" class="btn btn-secondary btn-sm">↑ Import Skill</button>
         <button id="btn-refresh" type="button" class="btn btn-secondary btn-sm">Refresh</button>
         <a href="/builder" class="btn btn-primary btn-sm">+ Build New Skill</a>
       </div>
@@ -27,6 +28,7 @@
         <button type="button" class="seg-btn" data-filter="created">My Created</button>
         <button type="button" class="seg-btn" data-filter="builtin">Built-in</button>
         <button type="button" class="seg-btn" data-filter="security">Cybersecurity</button>
+        <button type="button" class="seg-btn" data-filter="engineering">Engineering &amp; AI</button>
         <button type="button" class="seg-btn" data-filter="other">Rules &amp; Agents</button>
       </div>
 
@@ -51,12 +53,50 @@
 
       <div class="row row-wrap">
         <a id="drawer-use-link" href="/" class="btn btn-primary btn-sm">Prompt with Skill</a>
-        <a id="drawer-audit-link" href="/audits" class="btn btn-secondary btn-sm" style="display:none;">Run Security Audit</a>
+        <a id="drawer-audit-link" href="/audits" class="btn btn-secondary btn-sm" style="display:none;">Run Audit</a>
+        <a id="drawer-export-link" href="#" class="btn btn-secondary btn-sm" style="display:none;">↓ Export .zip</a>
         <a id="drawer-edit-link" href="/workspace" class="btn btn-secondary btn-sm">Edit in Workspace</a>
+        <button id="drawer-delete-btn" type="button" class="btn btn-danger-ghost btn-sm" style="display:none;">Delete Skill</button>
       </div>
 
       <div class="muted-sm" style="font-family:var(--font-mono);overflow:hidden;text-overflow:ellipsis;" id="drawer-path"></div>
       <pre id="drawer-body" class="code-block" style="flex:1;min-height:0;"></pre>
+    </div>
+  </div>
+
+  <!-- Import Skill Modal (.zip / SKILL.md / Raw URL) -->
+  <div id="import-modal-backdrop" class="drawer-backdrop" role="dialog" aria-modal="true">
+    <div class="drawer-sheet" style="max-width:540px;">
+      <div class="row-between">
+        <h2 style="font-size:1.05rem;font-weight:700;">Import Portable Skill Package</h2>
+        <button id="btn-close-import" type="button" class="btn btn-ghost btn-sm">✕ Close</button>
+      </div>
+      <p class="muted-sm">Upload a <code>.skill.zip</code> archive, a standalone <code>SKILL.md</code> file, or fetch a raw skill URL. Installs directly into your workspace.</p>
+
+      <div class="field">
+        <label class="field-label" for="imp-scope">Install Scope</label>
+        <select id="imp-scope" class="select">
+          <option value="shared">Workspace Team Shared (.ailabs/shared/skills)</option>
+          <option value="personal">Workspace Personal (.ailabs/personal/&lt;user&gt;/skills)</option>
+          <option value="global">Global Machine (~/.ailabs/config/skills)</option>
+        </select>
+      </div>
+
+      <div id="imp-dropzone" class="dropzone-box">
+        <strong style="font-size:0.86rem;">Drop .zip / .skill / SKILL.md here</strong>
+        <div class="muted-sm" style="margin-top:4px;">or click to browse</div>
+        <input id="imp-file-input" type="file" style="display:none;" accept=".zip,.skill,.md" />
+      </div>
+
+      <div class="field" style="margin-top:12px;">
+        <label class="field-label" for="imp-url">Or Import from Raw URL (.md or .zip)</label>
+        <div class="row">
+          <input id="imp-url" type="text" class="input" placeholder="https://raw.githubusercontent.com/.../SKILL.md" />
+          <button id="btn-imp-url" type="button" class="btn btn-primary btn-sm">Fetch</button>
+        </div>
+      </div>
+
+      <div id="imp-status" class="muted-sm"></div>
     </div>
   </div>
 

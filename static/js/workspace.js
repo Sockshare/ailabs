@@ -17,6 +17,7 @@ function switchWsMode(mode) {
   });
   document.getElementById("ws-view-editor").style.display = mode === "editor" ? "grid" : "none";
   document.getElementById("ws-view-terminal").style.display = mode === "terminal" ? "flex" : "none";
+  document.getElementById("ws-view-api").style.display = mode === "api" ? "block" : "none";
   document.getElementById("ws-view-artifacts").style.display = mode === "artifacts" ? "block" : "none";
   if (mode === "artifacts") loadArtifactsSessions();
   if (mode === "terminal") {
@@ -172,6 +173,132 @@ async function killActiveTerminal() {
 }
 
 // ============================================================================
+// LIVE HTTP / API ENDPOINT & PASSIVE SECURITY HEADER TESTER (B4)
+// ============================================================================
+async function runApiTest() {
+  const method = document.getElementById("api-method").value || "GET";
+  const url = document.getElementById("api-url").value.trim();
+  const headersRaw = document.getElementById("api-headers").value.trim() || "{}";
+  const bodyRaw = document.getElementById("api-body").value;
+  const btn = document.getElementById("btn-api-send");
+  const area = document.getElementById("api-result-area");
+  const statusBadge = document.getElementById("api-status-badge");
+  const respMeta = document.getElementById("api-resp-meta");
+  const respBody = document.getElementById("api-resp-body");
+  const gradeBadge = document.getElementById("api-grade-badge");
+  const secChecks = document.getElementById("api-sec-checks");
+
+  if (!url) return;
+
+  let parsedHeaders = {};
+  try {
+    parsedHeaders = JSON.parse(headersRaw);
+    if (!parsedHeaders || typeof parsedHeaders !== "object" || Array.isArray(parsedHeaders)) {
+      throw new Error("Headers must be a JSON object");
+    }
+  } catch (err) {
+    area.style.display = "block";
+    statusBadge.className = "tag tag-red";
+    statusBadge.textContent = "INVALID HEADERS";
+    respMeta.textContent = `JSON error: ${err.message}`;
+    respBody.textContent = "";
+    gradeBadge.className = "tag tag-slate";
+    gradeBadge.textContent = "Grade —";
+    secChecks.innerHTML = "";
+    return;
+  }
+
+  btn.disabled = true;
+  btn.textContent = "Sending...";
+  area.style.display = "block";
+  statusBadge.className = "tag tag-cyan";
+  statusBadge.textContent = "SENDING...";
+  respMeta.textContent = `${method} ${url}`;
+  respBody.textContent = "Awaiting response...";
+
+  try {
+    const resp = await fetch("/api/http/test", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        method,
+        url,
+        headers: parsedHeaders,
+        body: bodyRaw
+      })
+    });
+    const data = await resp.json();
+
+    if (!resp.ok || !data.ok) {
+      statusBadge.className = "tag tag-red";
+      statusBadge.textContent = "ERROR";
+      respMeta.textContent = `${method} ${url} · ${data.elapsed_ms || 0} ms`;
+      respBody.textContent = data.error || "Request failed.";
+      gradeBadge.className = "tag tag-slate";
+      gradeBadge.textContent = "Grade —";
+      secChecks.innerHTML = `<div class="muted-sm">No response headers received to grade.</div>`;
+      return;
+    }
+
+    const code = Number(data.status_code || 0);
+    statusBadge.className =
+      code >= 200 && code < 300
+        ? "tag tag-emerald"
+        : code >= 300 && code < 400
+          ? "tag tag-cyan"
+          : code >= 400 && code < 500
+            ? "tag tag-amber"
+            : "tag tag-red";
+    statusBadge.textContent = `${code} ${data.reason || ""}`.trim();
+
+    const hdrEntries = Object.entries(data.headers || {});
+    respMeta.textContent = `${data.method} ${data.url} · ${data.elapsed_ms} ms · ${data.size_bytes} bytes · ${hdrEntries.length} response headers`;
+
+    const hdrBlock = hdrEntries.map(([k, v]) => `${k}: ${v}`).join("\n");
+    respBody.textContent = `${data.body || "(empty body)"}${hdrBlock ? `\n\n--- Response Headers ---\n${hdrBlock}` : ""}`;
+
+    const sec = data.security || { grade: "—", score: 0, checks: [] };
+    const grade = sec.grade || "—";
+    gradeBadge.className =
+      grade === "A" || grade === "B"
+        ? "tag tag-emerald"
+        : grade === "C"
+          ? "tag tag-amber"
+          : "tag tag-red";
+    gradeBadge.textContent = `Grade ${grade} (${sec.score ?? 0}/100)`;
+
+    const statusTag = (st) => {
+      if (st === "PASS") return "tag-emerald";
+      if (st === "WARN") return "tag-amber";
+      if (st === "INFO") return "tag-cyan";
+      return "tag-red";
+    };
+
+    secChecks.innerHTML =
+      (sec.checks || [])
+        .map(
+          (ch) => `
+        <div class="tree-row" style="flex-direction:column;align-items:stretch;gap:4px;padding:9px 11px;border:1px solid var(--border);margin-bottom:6px;cursor:default;">
+          <div class="row-between" style="gap:8px;">
+            <strong style="font-size:0.83rem;color:var(--text);">${esc(ch.header)}</strong>
+            <span class="tag ${statusTag(ch.status)}">${esc(ch.status)}</span>
+          </div>
+          <div class="muted-sm" style="font-family:var(--font-mono);font-size:0.76rem;word-break:break-word;">${esc(ch.detail || "")}</div>
+          ${ch.remediation && ch.status !== "PASS" ? `<div class="muted-sm" style="color:#93c5fd;font-size:0.76rem;">Fix: ${esc(ch.remediation)}</div>` : ""}
+        </div>`
+        )
+        .join("") || `<div class="muted-sm">No security checks returned.</div>`;
+  } catch (err) {
+    statusBadge.className = "tag tag-red";
+    statusBadge.textContent = "FAILED";
+    respBody.textContent = String(err);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "▶ Send Request";
+  }
+}
+
+// ============================================================================
 // ARTIFACTS & TRANSCRIPTS
 // ============================================================================
 async function loadArtifactsSessions() {
@@ -269,6 +396,22 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
   });
 
+  // Live HTTP / API Tester listeners (B4)
+  document.getElementById("btn-api-send")?.addEventListener("click", runApiTest);
+  document.getElementById("api-url")?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      runApiTest();
+    }
+  });
+  document.querySelectorAll(".js-api-preset").forEach((b) => {
+    b.addEventListener("click", () => {
+      document.getElementById("api-method").value = "GET";
+      document.getElementById("api-url").value = b.dataset.url || "";
+      runApiTest();
+    });
+  });
+
   document.getElementById("art-session-select").addEventListener("change", (e) => loadSessionArtifacts(e.target.value));
 
   await loadTree();
@@ -276,7 +419,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   const params = new URLSearchParams(window.location.search);
   const targetFile = params.get("file");
   const targetMode = params.get("mode");
-  if (targetMode && ["editor", "terminal", "artifacts"].includes(targetMode)) {
+  if (targetMode && ["editor", "terminal", "api", "artifacts"].includes(targetMode)) {
     switchWsMode(targetMode);
   }
   if (targetFile) {

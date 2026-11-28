@@ -1,23 +1,23 @@
-# AiLabs — 2-in-1 Agentic IDE, Embedded SkillForge AI Studio, 31 Cybersecurity Skills & Local Ollama AI Guardrails Lab
+# AiLabs — 2-in-1 Agentic IDE, Embedded SkillForge AI Studio, 41 Deterministic Auditors & Local Ollama AI Guardrails Lab
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-indigo.svg)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B%20Zero--Dependency-10b981.svg)](server.py)
 [![Providers: Ollama | Gemini | Claude | OpenAI](https://img.shields.io/badge/Providers-Ollama%20%7C%20Google%20Gemini%20%7C%20Claude%20%7C%20OpenAI-38bdf8.svg)](#1-four-provider-model-house--smart-tier-routing)
 
-**AiLabs** is a clean-room, zero-dependency, full-stack **2-in-1 Agentic Coding IDE + Embedded SkillForge AI Studio + Defensive AI Security Workbench** (`http://127.0.0.1:8120`) and CLI runtime (`cli.py` + `./bin/agentapi`) designed for developers, AppSec/Blue Team engineers, and multi-team organizations.
+**AiLabs** is a clean-room, zero-dependency, full-stack **2-in-1 Agentic Coding IDE + Embedded SkillForge AI Studio + Defensive Engineering & Security Workbench** (`http://127.0.0.1:8120`) and CLI runtime (`cli.py` + `./bin/agentapi`) designed for developers, AppSec/Blue Team engineers, and multi-team organizations.
 
 Clone **one repo**, start **one zero-dependency Python server** (`./run.sh`), and navigate cleanly across **11 dedicated pages** from a single sleek top navigation bar:
-1. **`/` (`Prompting`)** — Calm, centered LLM conversation canvas with **live SSE token streaming + Stop**, **`▶ Run` direct execution** on Python/Bash code blocks, drag-and-drop **`.pdf`, `.docx`, `.xlsx`, `.zip`, code & image (vision) attachments**, Personas, Edit & Resend / Regenerate, auto-titled chats, `.md` export, `📚 Docs` Local RAG toggle, and `🌐 Web` toggle.
-2. **`/skills` (`Skills`)** — App-store-style gallery showcasing **Built-in Skills (33, including 31 Cybersecurity)** AND **Your Created Skills**, with a clean slide-over inspector drawer and 1-click jump to run audits.
-3. **`/audits` (`Audits`)** — One-click **Security Audit Runner** for all 31 built-in deterministic cybersecurity skills (`--verify-determinism` SHA-256 verification) + **Closed-Loop `✨ Fix with AI`** (generate surgical AI patch → unified diff preview → apply with 1-click Undo → deterministic re-scan verification).
+1. **`/` (`Prompting`)** — Calm, centered LLM conversation canvas with **live SSE token + tool-call streaming (`tool_start`/`tool_result` cards + colorized inline file diffs)**, Stop, **`▶ Run` direct execution** on Python/Bash code blocks, drag-and-drop **`.pdf`, `.docx`, `.xlsx`, `.zip`, code & image (vision) attachments**, Personas, Edit & Resend / Regenerate, auto-titled chats, `.md` export, `📚 Docs` Local RAG toggle, and `🌐 Web` toggle.
+2. **`/skills` (`Skills`)** — App-store-style gallery showcasing **43 Built-in Skills (41 Deterministic Auditors)** AND **Your Created Skills**, with slide-over inspector, **Import (`.zip` / `SKILL.md` / raw URL)**, **Export (`.zip`)**, **Delete Custom Skill**, and 1-click jump to run audits.
+3. **`/audits` (`Audits`)** — **Single-Skill & Parallel Batch Suite Runner** across all **41 built-in deterministic auditors** (`--verify-determinism` SHA-256 verification, 0–100 Posture Score) + **Closed-Loop `✨ Fix with AI`** (generate surgical AI patch → unified diff preview → apply with 1-click Undo → deterministic re-scan verification).
 4. **`/automations` (`Automations`)** — **Chainable Multi-Step Workflow Pipelines** (`security_audit` → `shell_command` → `knowledge_search` → `llm_step` with live SSE progress & `.md` export) + **Scheduled Background Jobs & Monitors** (`Run Now`, `Pause/Resume`, recurring intervals, live logs, pass/fail history).
 5. **`/builder` (`Skill Builder`)** — Native 3-mode wizard: Quick Markdown Skill Creator, Embedded SkillForge App & Preset Compiler (with 3× SHA-256 verification & `.zip` download), and Multi-Skill Orchestrator & Trigger Optimizer.
 6. **`/arena` (`Arena`)** — Side-by-side **Model Arena** comparing any two provider/model pairs on the same prompt with wall-clock latency, tokens/sec, word count, rendered Markdown, and a live winner scoreboard.
 7. **`/knowledge` (`Knowledge`)** — 100% local **RAG Knowledge Base** powered by Ollama `nomic-embed-text` embeddings (with pure-Python lexical fallback), featuring zero-dependency parsing for **`.pdf`, `.docx`, `.xlsx`, `.zip`**, Markdown/code files, and local folders.
 8. **`/guardrails` (`Guardrails Lab`)** — Dedicated Local Ollama defensive OWASP LLM Top 10 & Agentic testing bench comparing Unprotected Raw Ollama vs. a 4-Layer Hardened Defense Pipeline side-by-side.
-9. **`/workspace` (`Workspace`)** — Dedicated Code Editor + File Tree, **Interactive Live Streaming Terminal** (SSE stdout/stderr, Kill switch, command history, PreToolUse safety guard), and Session Artifacts / JSONL Transcripts inspector.
+9. **`/workspace` (`Workspace`)** — Dedicated Code Editor + File Tree, **Interactive Live Streaming Terminal** (SSE stdout/stderr, Kill switch, command history, PreToolUse safety guard), **Live HTTP / API Endpoint & Passive Security Header Tester** (A–F grade), and Session Artifacts / JSONL Transcripts inspector.
 10. **`/docs` (`Docs`)** — Clean chapter-by-chapter Documentation Portal with Previous/Next navigation and Live System Status.
-11. **`/settings` (`Settings`)** — AI Providers & Keys, **Ollama RAM & Model Manager** (resident RAM, `Unload RAM`, `Warm Load`, `Pull Model` SSE, `Delete`), Model Tiers, **Live MCP Server Manager & Interactive Tool Tester** (add servers, live JSON-RPC ping/schema discovery, invoke tools live), and Guardrail Hooks.
+11. **`/settings` (`Settings`)** — AI Providers & Keys, **Ollama RAM & Model Manager** (resident RAM, `Unload RAM`, `Warm Load`, `Pull Model` SSE, `Delete`), Model Tiers, **Live MCP Server Manager & Interactive Tool Tester**, and **Interactive Project Rules (`AGENTS.md` / `.ailabs/rules/*.md`) & Custom `PreToolUse` Hooks Editor**.
 
 ---
 
@@ -43,15 +43,16 @@ AiLabs natively mounts the full SkillForge AI engine (`skillforge/`, `ailabs/ski
 
 ---
 
-## 3. Built-in Defensive Cybersecurity & InfoSec Skill Suite (31 Skills)
+## 3. Built-in Deterministic Security, Engineering & AI Auditor Suite (41 Auditors / 43 Skills)
 
-Every fresh clone of AiLabs ships with **33 built-in progressive-disclosure skills** in `builtin/skills/` (`ailabs-customizations`, `skill-builder`, plus **31 clean-room defensive Cybersecurity & InfoSec skills**, each with `SKILL.md` and a zero-dependency executable `scripts/audit.py` with `--verify-determinism` SHA-256 verification):
+Every fresh clone of AiLabs ships with **43 built-in progressive-disclosure skills** in `builtin/skills/` (`ailabs-customizations`, `skill-builder`, plus **41 clean-room deterministic auditors**, each with `SKILL.md` and a zero-dependency executable `scripts/audit.py` with `--verify-determinism` SHA-256 verification):
 
-- **Application Security & SAST (6):** `owasp-top10-code-auditor`, `secrets-and-credential-scanner`, `auth-and-jwt-security-reviewer`, `api-security-owasp-auditor`, `crypto-hygiene-auditor`, `threat-model-stride-architect`
+- **Application Security & SAST (8):** `owasp-top10-code-auditor`, `secrets-and-credential-scanner`, `auth-and-jwt-security-reviewer`, `api-security-owasp-auditor`, `crypto-hygiene-auditor`, `threat-model-stride-architect`, `web-headers-and-tls-posture-auditor`, `mobile-and-electron-security-auditor`
 - **Cloud Security, Kubernetes & IaC (5):** `aws-iam-least-privilege-auditor`, `k8s-zero-trust-network-verifier`, `terraform-iac-security-scanner`, `dockerfile-and-container-hardener`, `gcp-iam-and-vpcsc-auditor`
-- **Supply Chain & CI/CD Security (3):** `cicd-github-actions-hardener`, `sbom-and-cve-dependency-triage`, `slsa-artifact-attestation-verifier`
+- **Supply Chain & CI/CD Security (4):** `cicd-github-actions-hardener`, `sbom-and-cve-dependency-triage`, `slsa-artifact-attestation-verifier`, `oss-license-and-supply-chain-auditor`
 - **SOC, Threat Hunting & Incident Response (6):** `siem-log-and-ioc-hunter`, `mitre-attack-mapper`, `sigma-and-yara-rule-author`, `phishing-and-email-header-analyzer`, `incident-response-playbook-runner`, `pcap-and-network-triage`
-- **AI & Agentic Security (3):** `agent-skill-and-mcp-security-auditor`, `llm-prompt-injection-redteam-tester`, `rag-access-control-and-pii-auditor`
+- **AI, Data & Agentic Security (5):** `agent-skill-and-mcp-security-auditor`, `llm-prompt-injection-redteam-tester`, `rag-access-control-and-pii-auditor`, `dataset-quality-and-pii-leakage-auditor`, `prompt-and-tool-schema-auditor`
+- **Code Quality & Software Engineering (5):** `dead-code-and-complexity-auditor`, `performance-and-memory-hotspot-auditor`, `sql-and-schema-migration-auditor`, `test-coverage-and-flaky-test-auditor`, `repo-release-readiness-auditor`
 - **InfoSec GRC, Identity Governance & Privacy (8):** `soc2-continuous-control-monitor`, `gdpr-pii-dataflow-lineage-scanner`, `nist-csf-and-800-53-mapper`, `iso27001-and-cis-benchmark-auditor`, `uar-access-group-auditor`, `zero-standing-privilege-checker`, `vuln-sla-and-7gate-validator`, `compliance-master-orchestrator`
 
 ---

@@ -360,9 +360,13 @@ function renderTranscript(steps, meta) {
         .map((tr) => {
           const rawArgs = JSON.stringify(tr.arguments || {});
           const shortArgs = rawArgs.length > 72 ? `${rawArgs.slice(0, 69)}...` : rawArgs;
+          const diffHtml = tr.diff
+            ? `<div style="margin-top:8px;"><div class="muted-sm" style="margin-bottom:4px;">File Diff: <a href="/workspace?file=${encodeURIComponent(tr.file_path || "")}" style="color:var(--cyan);text-decoration:underline;">${esc(tr.file_path || "")}</a></div>${renderRichMarkdown("```diff\n" + tr.diff + "\n```")}</div>`
+            : "";
           return `
-          <details class="tool-panel">
-            <summary style="cursor:pointer;color:#93c5fd;"><strong>${esc(tr.name)}</strong> <span style="opacity:0.7;">${esc(shortArgs)}</span></summary>
+          <details class="tool-panel" ${tr.diff ? "open" : ""}>
+            <summary style="cursor:pointer;color:#93c5fd;"><strong>${esc(tr.name)}</strong> <span style="opacity:0.7;">${esc(shortArgs)}</span>${tr.diff ? ` <span class="tag tag-emerald" style="margin-left:6px;">Edited File</span>` : ""}</summary>
+            ${diffHtml}
             <pre style="white-space:pre-wrap;margin-top:8px;color:#cbd5e1;max-height:220px;overflow:auto;">${esc(tr.output)}</pre>
           </details>`;
         })
@@ -509,10 +513,12 @@ async function sendTurn() {
     <div class="msg-bubble-agent">
       <div class="msg-role-label">AiLabs</div>
       <div class="muted-sm js-stream-status" style="margin-bottom:6px;">Connecting to ${esc(provider)} / ${esc(model)}...</div>
+      <div class="js-stream-tools"></div>
       <div class="js-stream-body"></div>
     </div>`;
   inner.appendChild(liveRow);
   const statusEl = liveRow.querySelector(".js-stream-status");
+  const toolsEl = liveRow.querySelector(".js-stream-tools");
   const bodyEl = liveRow.querySelector(".js-stream-body");
   feed.scrollTop = feed.scrollHeight;
 
@@ -560,6 +566,36 @@ async function sendTurn() {
           activeConversationId = ev.conversation_id;
         } else if (ev.type === "status") {
           statusEl.textContent = ev.text || "";
+        } else if (ev.type === "tool_start") {
+          const card = document.createElement("details");
+          card.className = "tool-panel";
+          card.dataset.tid = ev.id || ev.name;
+          const rawA = JSON.stringify(ev.arguments || {});
+          const shortA = rawA.length > 72 ? `${rawA.slice(0, 69)}...` : rawA;
+          card.innerHTML = `<summary style="cursor:pointer;color:#7dd3fc;">⚙ <strong>${esc(ev.name)}</strong> <span style="opacity:0.7;">${esc(shortA)}</span> <span class="tag tag-cyan" style="margin-left:6px;">Running...</span></summary>`;
+          toolsEl.appendChild(card);
+          feed.scrollTop = feed.scrollHeight;
+        } else if (ev.type === "tool_result") {
+          const cards = toolsEl.querySelectorAll(".tool-panel");
+          const card = Array.from(cards).reverse().find((c) => c.dataset.tid === (ev.id || ev.name)) || document.createElement("details");
+          if (!card.parentElement) {
+            card.className = "tool-panel";
+            toolsEl.appendChild(card);
+          }
+          if (ev.diff) card.open = true;
+          const badge = ev.blocked
+            ? `<span class="tag tag-red" style="margin-left:6px;">Blocked</span>`
+            : ev.diff
+              ? `<span class="tag tag-emerald" style="margin-left:6px;">Edited File</span>`
+              : `<span class="tag tag-emerald" style="margin-left:6px;">Done</span>`;
+          const diffBlock = ev.diff
+            ? `<div style="margin-top:8px;">${renderRichMarkdown("```diff\n" + ev.diff + "\n```")}</div>`
+            : "";
+          card.innerHTML = `
+            <summary style="cursor:pointer;color:#93c5fd;">✓ <strong>${esc(ev.name)}</strong>${badge}</summary>
+            ${diffBlock}
+            <pre style="white-space:pre-wrap;margin-top:8px;color:#cbd5e1;max-height:200px;overflow:auto;">${esc(ev.output_preview || "")}</pre>`;
+          feed.scrollTop = feed.scrollHeight;
         } else if (ev.type === "token" && ev.text) {
           statusEl.textContent = "";
           accumulated += ev.text;

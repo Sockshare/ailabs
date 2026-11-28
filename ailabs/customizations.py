@@ -483,3 +483,84 @@ def save_customization_item(
         return {"saved": str(target), "type": "agent", "scope": scope}
 
     raise ValueError(f"Unsupported customization item_type: {item_type}")
+
+
+# ============================================================================
+# INTERACTIVE PROJECT RULES & CUSTOM PRETOOLUSE HOOKS CRUD (B5)
+# ============================================================================
+
+def delete_workspace_rule(rule_path: str, workspace_dir: str | Path = REPO_ROOT) -> Dict[str, Any]:
+    p = Path(rule_path or "").resolve()
+    ws = Path(workspace_dir).resolve()
+    allowed = [ws, GLOBAL_CONFIG_DIR.resolve()]
+    if not p.is_file() or p.suffix.lower() != ".md":
+        raise FileNotFoundError(f"Rule file not found: {rule_path}")
+    if str(p).startswith(str(BUILTIN_DIR.resolve())):
+        raise ValueError("Built-in rules cannot be deleted.")
+    if not any(str(p).startswith(str(a)) for a in allowed):
+        raise ValueError("Rule path outside managed workspace.")
+    p.unlink()
+    return {"ok": True, "deleted": True, "path": str(p)}
+
+
+def _workspace_hooks_file(workspace_dir: str | Path) -> Path:
+    return Path(workspace_dir).resolve() / ".ailabs" / "hooks.json"
+
+
+def save_workspace_hook(workspace_dir: str | Path, hook_obj: Dict[str, Any]) -> Dict[str, Any]:
+    name = re.sub(r"[^a-zA-Z0-9_-]+", "-", str(hook_obj.get("name") or "").strip()).strip("-")
+    if not name:
+        raise ValueError("Hook name is required.")
+    event = str(hook_obj.get("event") or "PreToolUse").strip()
+    if event not in ("PreToolUse", "PostToolUse"):
+        raise ValueError("Event must be PreToolUse or PostToolUse.")
+    deny_regex = str(hook_obj.get("deny_regex") or "").strip()
+    command = str(hook_obj.get("command") or "").strip()
+    if not deny_regex and not command:
+        raise ValueError("Provide either a declarative `deny_regex` pattern or a shell `command` script.")
+    if deny_regex:
+        re.compile(deny_regex)  # validate regex syntax
+
+    hf = _workspace_hooks_file(workspace_dir)
+    hf.parent.mkdir(parents=True, exist_ok=True)
+    data: Dict[str, Any] = {"hooks": []}
+    if hf.is_file():
+        try:
+            loaded = json.loads(hf.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                data = loaded
+                data.setdefault("hooks", [])
+        except Exception:
+            data = {"hooks": []}
+
+    entry: Dict[str, Any] = {
+        "name": name,
+        "event": event,
+        "matcher": str(hook_obj.get("matcher") or "*").strip() or "*",
+        "reason": str(hook_obj.get("reason") or f"Blocked by custom hook '{name}'.").strip(),
+    }
+    if deny_regex:
+        entry["deny_regex"] = deny_regex
+    if command:
+        entry["command"] = command
+
+    hooks = [h for h in data["hooks"] if h.get("name") != name]
+    hooks.append(entry)
+    data["hooks"] = hooks
+    hf.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    return {"ok": True, "hook": entry, "hooks": hooks, "path": str(hf)}
+
+
+def delete_workspace_hook(workspace_dir: str | Path, hook_name: str) -> Dict[str, Any]:
+    hf = _workspace_hooks_file(workspace_dir)
+    if not hf.is_file():
+        return {"deleted": False, "hooks": []}
+    try:
+        data = json.loads(hf.read_text(encoding="utf-8"))
+    except Exception:
+        return {"deleted": False, "hooks": []}
+    before = data.get("hooks") or []
+    after = [h for h in before if h.get("name") != hook_name]
+    data["hooks"] = after
+    hf.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    return {"deleted": len(after) < len(before), "hooks": after}
