@@ -55,8 +55,11 @@ async function loadSessions(selectId = "") {
       .map(
         (c) => `
       <div class="history-item ${c.conversation_id === activeConversationId ? "active" : ""}" data-cid="${esc(c.conversation_id)}">
-        <span class="history-title">${esc(c.title || c.conversation_id.slice(0, 8))}</span>
-        <span class="muted-sm">${esc(c.provider)}</span>
+        <span class="history-title" title="${esc(c.title || c.conversation_id)}">${esc(c.title || c.conversation_id.slice(0, 8))}</span>
+        <span class="history-item-right">
+          <span class="muted-sm">${esc(c.provider)}</span>
+          <button type="button" class="history-del-btn" data-del-cid="${esc(c.conversation_id)}" data-del-title="${esc(c.title || "this chat")}" title="Delete chat" aria-label="Delete chat">✕</button>
+        </span>
       </div>`
       )
       .join("") || `<div class="muted-sm" style="padding:8px;">No sessions yet.</div>`;
@@ -69,10 +72,37 @@ async function loadSessions(selectId = "") {
     });
   });
 
+  list.querySelectorAll(".history-del-btn").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      deleteChat(btn.dataset.delCid, btn.dataset.delTitle);
+    });
+  });
+
   if (activeConversationId) {
     await loadSessionDetail(activeConversationId);
   } else {
     renderTranscript([], {});
+  }
+}
+
+async function deleteChat(cid, title = "this chat") {
+  if (!cid) return;
+  if (!window.confirm(`Delete "${title}" permanently?`)) return;
+
+  const resp = await fetch(`/api/conversations/${encodeURIComponent(cid)}`, { method: "DELETE" });
+  if (!resp.ok) return;
+  const data = await resp.json();
+  const remaining = data.conversations || [];
+
+  if (activeConversationId === cid) {
+    activeConversationId = remaining.length > 0 ? remaining[0].conversation_id : "";
+  }
+
+  if (!activeConversationId) {
+    await startFreshChat();
+  } else {
+    await loadSessions(activeConversationId);
   }
 }
 
@@ -349,6 +379,10 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   document.getElementById("btn-new-chat").addEventListener("click", startFreshChat);
   document.getElementById("btn-new-chat-top").addEventListener("click", startFreshChat);
+  document.getElementById("btn-delete-chat-top").addEventListener("click", () => {
+    const title = document.getElementById("session-title-label")?.textContent || "this chat";
+    deleteChat(activeConversationId, title);
+  });
 
   document.getElementById("btn-send").addEventListener("click", sendTurn);
   document.getElementById("prompt-input").addEventListener("keydown", (e) => {

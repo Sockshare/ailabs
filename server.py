@@ -18,6 +18,7 @@ from ailabs.agent_loop import SLASH_COMMANDS, enable_reactive_wakeup_daemon, run
 from ailabs.brain import (
     APP_DATA_DIR,
     BRAIN_ROOT,
+    delete_conversation,
     ensure_conversation_brain,
     list_conversation_artifacts,
     list_conversations,
@@ -355,6 +356,17 @@ class AiLabsRequestHandler(BaseHTTPRequestHandler):
         parsed = urlparse(self.path)
         route = parsed.path
         qs = parse_qs(parsed.query)
+        if route.startswith("/api/conversations/"):
+            cid = route.split("/api/conversations/", 1)[1].strip("/")
+            removed = delete_conversation(cid)
+            self._send_json(
+                {
+                    "deleted": removed,
+                    "conversation_id": cid,
+                    "conversations": list_conversations(),
+                }
+            )
+            return
         if handle_skillforge_delete(self, route, qs):
             return
         self._send_json({"error": f"Unknown DELETE route: {route}"}, status=HTTPStatus.NOT_FOUND)

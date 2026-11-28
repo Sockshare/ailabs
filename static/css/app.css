@@ -434,7 +434,24 @@ code {
   border-color: rgba(99, 102, 241, 0.35);
   color: #fff;
 }
-.history-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.history-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
+.history-item-right { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.history-del-btn {
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  font-size: 0.78rem;
+  line-height: 1;
+  padding: 3px 5px;
+  border-radius: 5px;
+  cursor: pointer;
+  opacity: 0.55;
+  transition: opacity 0.14s ease, color 0.14s ease, background 0.14s ease;
+}
+.history-item:hover .history-del-btn { opacity: 1; }
+.history-del-btn:hover { color: #fca5a5; background: var(--red-soft); opacity: 1; }
+.btn-danger-ghost { background: transparent; color: var(--muted); border-color: transparent; }
+.btn-danger-ghost:hover:not(:disabled) { background: var(--red-soft); color: #fca5a5; }
 
 .prompt-main {
   flex: 1;

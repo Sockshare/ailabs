@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import time
 import uuid
 from datetime import datetime, timezone
@@ -106,6 +107,19 @@ def list_conversations() -> List[Dict[str, Any]]:
                 continue
     items.sort(key=lambda x: x.get("updated_at", ""), reverse=True)
     return items
+
+
+def delete_conversation(conversation_id: str) -> bool:
+    """Safely delete a conversation brain directory (transcripts, metadata, artifacts)."""
+    cid = (conversation_id or "").strip()
+    if not cid or "/" in cid or "\\" in cid or cid in (".", ".."):
+        return False
+    root_resolved = BRAIN_ROOT.resolve()
+    conv_dir = (BRAIN_ROOT / cid).resolve()
+    if conv_dir.parent != root_resolved or not conv_dir.is_dir():
+        return False
+    shutil.rmtree(conv_dir, ignore_errors=False)
+    return True
 
 
 def append_transcript_step(

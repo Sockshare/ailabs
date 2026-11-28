@@ -462,6 +462,24 @@ class TestNativeToolsAsyncTasksTranscriptsAndHttpServer(unittest.TestCase):
                 self.assertEqual(pre["provider"], "openai")
                 self.assertIn("message", pre)
 
+            # Conversation creation & deletion check (+ path traversal rejection)
+            c_req = urllib.request.Request(
+                f"{base}/api/conversations",
+                data=json.dumps({"title": "Temp Delete Test"}).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(c_req) as r:
+                tmp_cid = json.loads(r.read().decode("utf-8"))["conversation"]["conversation_id"]
+            del_req = urllib.request.Request(f"{base}/api/conversations/{tmp_cid}", method="DELETE")
+            with urllib.request.urlopen(del_req) as r:
+                del_res = json.loads(r.read().decode("utf-8"))
+                self.assertTrue(del_res["deleted"])
+                self.assertFalse(any(c["conversation_id"] == tmp_cid for c in del_res["conversations"]))
+
+            from ailabs.brain import delete_conversation
+            self.assertFalse(delete_conversation("../outside"))
+
             # Embedded SkillForge Studio HTML & API routes mounted inside AiLabs
             with urllib.request.urlopen(f"{base}/skillforge-studio") as r:
                 sf_html = r.read().decode("utf-8")
