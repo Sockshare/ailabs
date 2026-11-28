@@ -14,28 +14,43 @@ from typing import Any, Dict
 from urllib.parse import parse_qs, urlparse
 
 from ailabs import __version__
-from ailabs.agent_loop import SLASH_COMMANDS, enable_reactive_wakeup_daemon, run_agent_turn
+from ailabs.agent_loop import PERSONA_PRESETS, SLASH_COMMANDS, enable_reactive_wakeup_daemon, run_agent_turn
+from ailabs.arena import run_arena_comparison
+from ailabs.audit_runner import list_runnable_audits, load_audit_history, run_security_audit
 from ailabs.brain import (
     APP_DATA_DIR,
     BRAIN_ROOT,
     delete_conversation,
     ensure_conversation_brain,
+    export_conversation_markdown,
     list_conversation_artifacts,
     list_conversations,
     load_conversation_metadata,
     read_transcript,
+    rename_conversation,
     save_conversation_metadata,
+    truncate_transcript_from_step,
 )
 from ailabs.customizations import discover_all_customizations, save_customization_item
 from ailabs.guardrails_lab import list_guardrail_scenarios, run_guardrail_evaluation
+from ailabs.knowledge_base import (
+    add_knowledge_document,
+    delete_knowledge_doc,
+    index_local_folder,
+    list_knowledge_docs,
+    search_knowledge_base,
+)
 from ailabs.mcp_hub import sync_mcp_servers
 from ailabs.providers import (
+    delete_ollama_model,
     get_model_house_status,
     get_ollama_loaded_models,
     preload_model,
+    stream_pull_ollama_model,
+    unload_ollama_model,
     update_model_house_settings,
 )
-from ailabs.sidecars import create_or_update_sidecar, list_sidecars, reconcile_sidecars
+from ailabs.sidecars import create_or_update_sidecar, reconcile_sidecars
 from ailabs.skillforge_mount import handle_skillforge_delete, handle_skillforge_get, handle_skillforge_post
 from ailabs.tools import get_active_subagents, get_background_tasks, get_native_tool_declarations
 
@@ -59,6 +74,19 @@ class AiLabsRequestHandler(BaseHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
         self.end_headers()
         self.wfile.write(raw)
+
+    def _begin_sse(self) -> None:
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+        self.send_header("Cache-Control", "no-cache, no-store")
+        self.send_header("Connection", "close")
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.end_headers()
+
+    def _write_sse(self, event_payload: Dict[str, Any]) -> None:
+        line = f"data: {json.dumps(event_payload, ensure_ascii=False)}\n\n".encode("utf-8")
+        self.wfile.write(line)
+        self.wfile.flush()
 
     def _read_json(self) -> Dict[str, Any]:
         length = int(self.headers.get("Content-Length", "0"))
@@ -95,6 +123,10 @@ class AiLabsRequestHandler(BaseHTTPRequestHandler):
                     "conversations_count": len(list_conversations()),
                     "skillforge_embedded": True,
                     "guardrails_lab": True,
+                    "streaming_sse": True,
+                    "audit_runner": True,
+                    "knowledge_base": True,
+                    "model_arena": True,
                 }
             )
             return
@@ -105,6 +137,24 @@ class AiLabsRequestHandler(BaseHTTPRequestHandler):
 
         if route == "/api/providers/loaded":
             self._send_json({"loaded_models": get_ollama_loaded_models()})
+            return
+
+        if route == "/api/personas":
+            self._send_json({"personas": PERSONA_PRESETS})
+            return
+
+        if route == "/api/audits/skills":
+            self._send_json(
+                {
+                    "skills": list_runnable_audits(),
+                    "history": load_audit_history()[:15],
+                    "default_target": str(ROOT_DIR / "ailabs"),
+                }
+            )
+            return
+
+        if route == "/api/knowledge":
+            self._send_json(list_knowledge_docs())
             return
 
         if route == "/api/workspace/tree":
@@ -161,20 +211,34 @@ class AiLabsRequestHandler(BaseHTTPRequestHandler):
         if route == "/api/conversations":
             convs = list_conversations()
             if not convs:
-                ensure_conversation_brain(title="Default AiLabs Workspace Session", workspace=str(ROOT_DIR))
+                ensure_conversation_brain(title="New Conversation", workspace=str(ROOT_DIR))
                 convs = list_conversations()
             self._send_json({"conversations": convs})
             return
 
+        if route.startswith("/api/conversations/") and route.endswith("/export"):
+            cid = route[len("/api/conversations/") : -len("/export")].strip("/")
+            md_txt = export_conversation_markdown(cid)
+            raw_md = md_txt.encode("utf-8")
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", "text/markdown; charset=utf-8")
+            self.send_header("Content-Disposition", f'attachment; filename="chat-{cid[:8]}.md"')
+            self.send_header("Content-Length", str(len(raw_md)))
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.end_headers()
+            self.wfile.write(raw_md)
+            return
+
         if route.startswith("/api/conversations/"):
             cid = route.split("/api/conversations/", 1)[1].strip("/")
-            full = qs.get("full", ["0"])[0] == "1"
             meta = load_conversation_metadata(cid)
+            steps = read_transcript(cid, full=False)
+            arts = list_conversation_artifacts(cid)
             self._send_json(
                 {
                     "metadata": meta,
-                    "transcript": read_transcript(cid, full=full),
-                    "artifacts": list_conversation_artifacts(cid),
+                    "transcript": steps,
+                    "artifacts": arts,
                     "subagents": get_active_subagents(cid),
                     "tasks": get_background_tasks(cid),
                 }
@@ -182,20 +246,20 @@ class AiLabsRequestHandler(BaseHTTPRequestHandler):
             return
 
         if route == "/api/artifacts/read":
-            fp = Path(qs.get("path", [""])[0]).resolve()
-            if not fp.is_file() or not str(fp).startswith(str(BRAIN_ROOT.resolve())):
+            ap = Path(os.path.expanduser(qs.get("path", [""])[0])).resolve()
+            if not str(ap).startswith(str(BRAIN_ROOT.resolve())) or not ap.is_file():
                 self._send_json({"error": "Artifact not found"}, status=HTTPStatus.NOT_FOUND)
                 return
-            self._send_json({"path": str(fp), "content": fp.read_text(encoding="utf-8", errors="replace")})
+            self._send_json({"path": str(ap), "content": ap.read_text(encoding="utf-8", errors="replace")})
             return
 
         if route == "/api/artifacts/media":
-            fp = Path(qs.get("path", [""])[0]).resolve()
-            if not fp.is_file() or not str(fp).startswith(str(BRAIN_ROOT.resolve())):
+            ap = Path(os.path.expanduser(qs.get("path", [""])[0])).resolve()
+            if not str(ap).startswith(str(BRAIN_ROOT.resolve())) or not ap.is_file():
                 self._send_json({"error": "Media artifact not found"}, status=HTTPStatus.NOT_FOUND)
                 return
-            raw = fp.read_bytes()
-            mime, _ = mimetypes.guess_type(str(fp))
+            raw = ap.read_bytes()
+            mime, _ = mimetypes.guess_type(str(ap))
             self.send_response(HTTPStatus.OK)
             self.send_header("Content-Type", mime or "image/svg+xml")
             self.send_header("Content-Length", str(len(raw)))
@@ -216,7 +280,10 @@ class AiLabsRequestHandler(BaseHTTPRequestHandler):
             "/index.html": "pages/prompt.html",
             "/prompt": "pages/prompt.html",
             "/skills": "pages/skills.html",
+            "/audits": "pages/audits.html",
             "/builder": "pages/builder.html",
+            "/arena": "pages/arena.html",
+            "/knowledge": "pages/knowledge.html",
             "/guardrails": "pages/guardrails.html",
             "/workspace": "pages/workspace.html",
             "/docs": "pages/docs.html",
@@ -264,6 +331,68 @@ class AiLabsRequestHandler(BaseHTTPRequestHandler):
             self._send_json(preload_model(body.get("provider"), body.get("model") or "pro"))
             return
 
+        if route == "/api/ollama/unload":
+            self._send_json(unload_ollama_model(str(body.get("model") or "")))
+            return
+
+        if route == "/api/ollama/pull-stream":
+            self._begin_sse()
+            try:
+                for ev in stream_pull_ollama_model(str(body.get("model") or "")):
+                    self._write_sse(ev)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+            return
+
+        if route == "/api/audits/run":
+            try:
+                res = run_security_audit(
+                    skill_slug=str(body.get("skill_slug") or ""),
+                    target_path=body.get("target_path"),
+                    verify_determinism=bool(body.get("verify_determinism", True)),
+                )
+                self._send_json(res)
+            except Exception as exc:  # noqa: BLE001
+                self._send_json({"error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
+            return
+
+        if route == "/api/knowledge/add":
+            try:
+                if body.get("folder_path"):
+                    res = index_local_folder(
+                        folder_path=str(body.get("folder_path") or ""),
+                        max_files=int(body.get("max_files") or 25),
+                        use_ollama_embeddings=bool(body.get("use_ollama_embeddings", True)),
+                    )
+                else:
+                    res = add_knowledge_document(
+                        name=str(body.get("name") or "note.md"),
+                        content=str(body.get("content") or ""),
+                        source_path=str(body.get("source_path") or ""),
+                        use_ollama_embeddings=bool(body.get("use_ollama_embeddings", True)),
+                    )
+                self._send_json(res)
+            except Exception as exc:  # noqa: BLE001
+                self._send_json({"error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
+            return
+
+        if route == "/api/knowledge/search":
+            self._send_json(
+                search_knowledge_base(
+                    query=str(body.get("query") or ""),
+                    top_k=int(body.get("top_k") or 4),
+                    use_ollama_embeddings=bool(body.get("use_ollama_embeddings", True)),
+                )
+            )
+            return
+
+        if route == "/api/arena/run":
+            try:
+                self._send_json(run_arena_comparison(body))
+            except Exception as exc:  # noqa: BLE001
+                self._send_json({"error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
+            return
+
         if route == "/api/workspace/file":
             fp = Path(os.path.expanduser(str(body.get("path") or ""))).resolve()
             fp.parent.mkdir(parents=True, exist_ok=True)
@@ -300,12 +429,24 @@ class AiLabsRequestHandler(BaseHTTPRequestHandler):
 
         if route == "/api/conversations":
             meta = ensure_conversation_brain(
-                title=body.get("title") or "New AiLabs Session",
+                title=body.get("title") or "New Conversation",
                 workspace=body.get("workspace") or str(ROOT_DIR),
                 provider=body.get("provider") or "ollama",
                 model=body.get("model") or "pro",
             )
             self._send_json({"conversation": meta, "conversations": list_conversations()})
+            return
+
+        if route.startswith("/api/conversations/") and route.endswith("/rename"):
+            cid = route[len("/api/conversations/") : -len("/rename")].strip("/")
+            meta = rename_conversation(cid, str(body.get("title") or ""))
+            self._send_json({"conversation": meta, "conversations": list_conversations()})
+            return
+
+        if route.startswith("/api/conversations/") and route.endswith("/rewind"):
+            cid = route[len("/api/conversations/") : -len("/rewind")].strip("/")
+            step_idx = int(body.get("step_index") or 0)
+            self._send_json(truncate_transcript_from_step(cid, step_idx))
             return
 
         if route == "/api/permissions/grant":
@@ -343,8 +484,43 @@ class AiLabsRequestHandler(BaseHTTPRequestHandler):
                 model=body.get("model"),
                 workspace_override=body.get("workspace"),
                 internet_access=bool(body.get("internet_access", False)),
+                knowledge_base=bool(body.get("knowledge_base", False)),
+                persona=str(body.get("persona") or "default"),
+                custom_system_prompt=str(body.get("custom_system_prompt") or ""),
+                attachments=body.get("attachments") or [],
             )
             self._send_json(res)
+            return
+
+        if route == "/api/chat/stream":
+            cid = str(body.get("conversation_id") or "").strip()
+            if not cid:
+                cid = ensure_conversation_brain(workspace=body.get("workspace") or str(ROOT_DIR))["conversation_id"]
+            self._begin_sse()
+            try:
+                self._write_sse({"type": "meta", "conversation_id": cid})
+                run_agent_turn(
+                    conversation_id=cid,
+                    user_message=str(body.get("message") or ""),
+                    active_file=body.get("active_file"),
+                    cursor_line=body.get("cursor_line"),
+                    provider=body.get("provider"),
+                    model=body.get("model"),
+                    workspace_override=body.get("workspace"),
+                    internet_access=bool(body.get("internet_access", False)),
+                    knowledge_base=bool(body.get("knowledge_base", False)),
+                    persona=str(body.get("persona") or "default"),
+                    custom_system_prompt=str(body.get("custom_system_prompt") or ""),
+                    attachments=body.get("attachments") or [],
+                    on_event=self._write_sse,
+                )
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+            except Exception as exc:  # noqa: BLE001
+                try:
+                    self._write_sse({"type": "error", "error": str(exc)})
+                except Exception:
+                    pass
             return
 
         if handle_skillforge_post(self, route, body):
@@ -366,6 +542,14 @@ class AiLabsRequestHandler(BaseHTTPRequestHandler):
                     "conversations": list_conversations(),
                 }
             )
+            return
+        if route.startswith("/api/knowledge/"):
+            doc_id = route.split("/api/knowledge/", 1)[1].strip("/")
+            self._send_json(delete_knowledge_doc(doc_id))
+            return
+        if route == "/api/ollama/model":
+            mname = qs.get("name", [""])[0]
+            self._send_json(delete_ollama_model(mname))
             return
         if handle_skillforge_delete(self, route, qs):
             return

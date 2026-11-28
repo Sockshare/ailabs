@@ -122,6 +122,99 @@ def delete_conversation(conversation_id: str) -> bool:
     return True
 
 
+def rename_conversation(conversation_id: str, new_title: str) -> Dict[str, Any]:
+    """Rename a conversation cleanly."""
+    clean = " ".join((new_title or "").strip().split())[:100]
+    meta = load_conversation_metadata(conversation_id)
+    if clean:
+        meta["title"] = clean
+        save_conversation_metadata(meta)
+    return meta
+
+
+def auto_title_conversation_if_default(conversation_id: str, user_message: str) -> str:
+    """Automatically title a new conversation from its first user prompt when using a default placeholder title."""
+    meta = load_conversation_metadata(conversation_id)
+    cur = (meta.get("title") or "").strip()
+    is_default = (
+        not cur
+        or cur in ("New AiLabs Session", "Default AiLabs Workspace Session", "New Conversation")
+        or cur.startswith("New Chat")
+        or cur.startswith("Chat ")
+        or cur.startswith("Session ")
+    )
+    if not is_default:
+        return cur
+    first_line = next((ln.strip() for ln in (user_message or "").splitlines() if ln.strip()), "")
+    if not first_line:
+        return cur
+    cleaned = first_line[:54] + ("..." if len(first_line) > 54 else "")
+    meta["title"] = cleaned
+    save_conversation_metadata(meta)
+    return cleaned
+
+
+def truncate_transcript_from_step(conversation_id: str, step_index: int) -> Dict[str, Any]:
+    """Rewind a conversation transcript before `step_index` (for Edit & Resend or Regenerate)."""
+    cutoff = max(0, int(step_index))
+    logs_dir = BRAIN_ROOT / conversation_id / ".system_generated" / "logs"
+    for fname in ("transcript.jsonl", "transcript_full.jsonl"):
+        fpath = logs_dir / fname
+        if not fpath.is_file():
+            continue
+        kept: List[str] = []
+        for raw in fpath.read_text(encoding="utf-8", errors="ignore").splitlines():
+            if not raw.strip():
+                continue
+            try:
+                obj = json.loads(raw)
+                if int(obj.get("step_index", 0)) < cutoff:
+                    kept.append(raw)
+            except Exception:
+                continue
+        fpath.write_text(("\n".join(kept) + ("\n" if kept else "")), encoding="utf-8")
+
+    meta = load_conversation_metadata(conversation_id)
+    meta["step_count"] = cutoff
+    meta["pending_question"] = None
+    meta["pending_permission"] = None
+    save_conversation_metadata(meta)
+    return {"conversation_id": conversation_id, "step_count": cutoff}
+
+
+def export_conversation_markdown(conversation_id: str) -> str:
+    """Render a conversation transcript as a clean portable Markdown document."""
+    import re as _re
+
+    meta = load_conversation_metadata(conversation_id)
+    steps = read_transcript(conversation_id, full=True)
+    lines = [
+        f"# {meta.get('title') or conversation_id}",
+        "",
+        f"- **Conversation ID:** `{conversation_id}`",
+        f"- **Provider / Model:** `{meta.get('provider', 'ollama')}` / `{meta.get('model', 'pro')}`",
+        f"- **Updated:** {meta.get('updated_at', '')}",
+        "",
+        "---",
+        "",
+    ]
+    for st in steps:
+        stype = st.get("type")
+        if stype == "USER_INPUT":
+            raw = st.get("content") or ""
+            m = _re.search(r"<USER_REQUEST>\n(.*?)\n</USER_REQUEST>", raw, flags=_re.DOTALL)
+            clean = (m.group(1) if m else raw).strip()
+            lines.extend([f"## User ({st.get('timestamp', '')})", "", clean, ""])
+        elif stype == "PLANNER_RESPONSE":
+            lines.append(f"## Assistant ({st.get('timestamp', '')})")
+            lines.append("")
+            for tr in st.get("tool_results") or []:
+                lines.append(f"- Tool `{tr.get('name')}` called")
+            if st.get("content"):
+                lines.extend(["", st["content"].strip(), ""])
+    return "\n".join(lines).strip() + "\n"
+
+
 def append_transcript_step(
     conversation_id: str,
     source: str,

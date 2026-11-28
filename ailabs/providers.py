@@ -390,6 +390,87 @@ def preload_model(provider: Optional[str] = None, tier_or_model: str = "pro") ->
         }
 
 
+def unload_ollama_model(model_name: str, base_url: Optional[str] = None) -> Dict[str, Any]:
+    """Immediately unload an Ollama model from RAM/VRAM (`keep_alive: 0`)."""
+    name = (model_name or "").strip()
+    if not name:
+        return {"ok": False, "error": "Model name is required."}
+    url = (base_url or _ACTIVE_SETTINGS["ollama_base_url"] or "http://127.0.0.1:11434").rstrip("/")
+    try:
+        req = urllib.request.Request(
+            f"{url}/api/generate",
+            data=json.dumps({"model": name, "prompt": "", "keep_alive": 0, "stream": False}).encode("utf-8"),
+            headers={"Content-Type": "application/json", "User-Agent": "AiLabs/1.0"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            resp.read()
+        return {"ok": True, "unloaded": name, "loaded_models": get_ollama_loaded_models(url)}
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "error": str(exc), "loaded_models": get_ollama_loaded_models(url)}
+
+
+def delete_ollama_model(model_name: str, base_url: Optional[str] = None) -> Dict[str, Any]:
+    """Delete an installed local Ollama model via `DELETE /api/delete`."""
+    name = (model_name or "").strip()
+    if not name:
+        return {"ok": False, "error": "Model name is required."}
+    url = (base_url or _ACTIVE_SETTINGS["ollama_base_url"] or "http://127.0.0.1:11434").rstrip("/")
+    try:
+        req = urllib.request.Request(
+            f"{url}/api/delete",
+            data=json.dumps({"name": name}).encode("utf-8"),
+            headers={"Content-Type": "application/json", "User-Agent": "AiLabs/1.0"},
+            method="DELETE",
+        )
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            resp.read()
+        return {"ok": True, "deleted": name, "ollama": discover_ollama_models(url)}
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "error": str(exc)}
+
+
+def stream_pull_ollama_model(model_name: str, base_url: Optional[str] = None):
+    """Yield live progress dicts while pulling a model from Ollama registry (`/api/pull`)."""
+    name = (model_name or "").strip()
+    if not name:
+        yield {"type": "error", "error": "Model name is required."}
+        return
+    url = (base_url or _ACTIVE_SETTINGS["ollama_base_url"] or "http://127.0.0.1:11434").rstrip("/")
+    try:
+        req = urllib.request.Request(
+            f"{url}/api/pull",
+            data=json.dumps({"name": name, "stream": True}).encode("utf-8"),
+            headers={"Content-Type": "application/json", "User-Agent": "AiLabs/1.0"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=600) as resp:
+            while True:
+                raw_line = resp.readline()
+                if not raw_line:
+                    break
+                line = raw_line.decode("utf-8", errors="ignore").strip()
+                if not line:
+                    continue
+                try:
+                    ev = json.loads(line)
+                except Exception:
+                    continue
+                total = int(ev.get("total") or 0)
+                completed = int(ev.get("completed") or 0)
+                pct = round((completed / total) * 100.0, 1) if total > 0 else None
+                yield {
+                    "type": "progress",
+                    "status": ev.get("status") or "",
+                    "completed": completed,
+                    "total": total,
+                    "percent": pct,
+                }
+        yield {"type": "done", "model": name, "ollama": discover_ollama_models(url)}
+    except Exception as exc:  # noqa: BLE001
+        yield {"type": "error", "error": str(exc)}
+
+
 # ============================================================================
 # SCHEMA TRANSLATORS & UNIFIED CHAT + TOOL-CALLING CLIENT FOR ALL 4 PROVIDERS
 # ============================================================================
@@ -447,14 +528,20 @@ def _compact_tool_schema_for_small_ollama(tool_def: Dict[str, Any]) -> Dict[str,
 
 
 def _extract_clean_user_text(raw_content: str, include_web_results: bool = False) -> str:
-    """Strip <USER_REQUEST>/<ADDITIONAL_METADATA> wrappers while optionally keeping live internet results."""
+    """Strip <USER_REQUEST>/<ADDITIONAL_METADATA> wrappers while preserving RAG, attachments, and optional live web blocks."""
     m = re.search(r"<USER_REQUEST>\s*(.*?)\s*</USER_REQUEST>", raw_content, flags=re.DOTALL)
     req_txt = (m.group(1) if m else raw_content).strip()
+    extras: List[str] = []
     if include_web_results:
-        wm = re.search(r"<LIVE_INTERNET_SEARCH_RESULTS>.*?</LIVE_INTERNET_SEARCH_RESULTS>", raw_content, flags=re.DOTALL)
-        if wm:
-            return f"{req_txt}\n\n{wm.group(0)}"
-    return req_txt
+        for pat in (
+            r"<LIVE_INTERNET_SEARCH_RESULTS>.*?</LIVE_INTERNET_SEARCH_RESULTS>",
+            r"<LOCAL_KNOWLEDGE_BASE_RESULTS>.*?</LOCAL_KNOWLEDGE_BASE_RESULTS>",
+            r"<ATTACHED_FILES>.*?</ATTACHED_FILES>",
+        ):
+            bm = re.search(pat, raw_content, flags=re.DOTALL)
+            if bm:
+                extras.append(bm.group(0))
+    return (req_txt + ("\n\n" + "\n\n".join(extras) if extras else "")).strip()
 
 
 def _live_datetime_line() -> str:
@@ -492,27 +579,36 @@ def _match_relevant_skill_lines(system_prompt: str, latest_user: str, max_hits: 
     return matched
 
 
+def _extract_persona_note(system_prompt: str) -> str:
+    m = re.search(r"Role Specialization:\s*\n([^\n<]+)", system_prompt)
+    return m.group(1).strip() if m else ""
+
+
 def _compact_system_prompt_for_small_ollama(
     system_prompt: str,
     has_tools: bool = True,
     has_web_context: bool = False,
     matched_skills: Optional[List[str]] = None,
 ) -> str:
-    """Keep system prompt ultra-concise for <14B local CPU models while always providing live date/time."""
+    """Keep system prompt ultra-concise for <14B local CPU models while always providing live date/time & persona."""
     dt_line = _live_datetime_line()
+    persona = _extract_persona_note(system_prompt)
+    persona_line = f"\nRole & Persona: {persona}" if persona else ""
     if has_web_context and not has_tools:
         return (
-            "You are AiLabs, an agentic AI coding assistant with live Internet Access enabled.\n"
-            f"{dt_line}\n"
-            "Answer the user's question directly and accurately using the provided "
-            "<LIVE_INTERNET_SEARCH_RESULTS> and current date/time. Cite sources as clickable markdown links [Title](URL)."
+            "You are AiLabs, an agentic AI coding assistant with live grounding enabled.\n"
+            f"{dt_line}{persona_line}\n"
+            "Answer directly and accurately using the provided <LIVE_INTERNET_SEARCH_RESULTS>, "
+            "<LOCAL_KNOWLEDGE_BASE_RESULTS>, or <ATTACHED_FILES>. Cite sources clearly."
         )
     if not has_tools:
         return (
             "You are AiLabs, an agentic AI coding assistant. Answer concisely and helpfully.\n"
-            f"{dt_line}"
+            f"{dt_line}{persona_line}"
         )
     lines = [dt_line]
+    if persona:
+        lines.append(f"Role & Persona: {persona}")
     keep_tags = ("Workspace:", "Artifact Directory Path:")
     for raw in system_prompt.splitlines():
         s = raw.strip()
@@ -600,48 +696,42 @@ def call_provider_chat(
     provider: Optional[str] = None,
     model: Optional[str] = None,
     timeout_sec: float = 300.0,
+    on_token: Optional[Any] = None,
 ) -> Dict[str, Any]:
-    """Unified multi-provider chat + tool-calling invocation.
-
-    Normalized `messages` input format:
-      - `{"role": "user", "content": "..."}`
-      - `{"role": "assistant", "content": "...", "tool_calls": [{"id": "...", "name": "...", "arguments": {...}}]}`
-      - `{"role": "tool", "tool_call_id": "...", "name": "...", "content": "..."}`
-
-    Normalized return format:
-      `{
-        "provider": str,
-        "model": str,
-        "thinking": str,
-        "content": str,
-        "tool_calls": [{"id": str, "name": str, "arguments": dict}],
-      }`
-    """
+    """Unified multi-provider chat + tool-calling + vision + streaming invocation."""
     prov, resolved_model = resolve_provider_and_model(provider, model or "pro")
     temp = float(_ACTIVE_SETTINGS.get("temperature", 0.0))
     num_ctx = int(_ACTIVE_SETTINGS.get("num_ctx", 4096))
 
     # ------------------------------------------------------------------------
-    # 1. OLLAMA (`/api/chat` with native `tools` support + prompt-JSON fallback)
+    # 1. OLLAMA (`/api/chat` with native `tools`, vision `images`, & live token streaming)
     # ------------------------------------------------------------------------
     if prov == "ollama":
         base_url = _ACTIVE_SETTINGS["ollama_base_url"].rstrip("/")
         is_large = _is_large_ollama_model(resolved_model)
         latest_user_txt = ""
+        has_images = any(bool(m.get("images")) for m in messages[-3:])
         for mm in reversed(messages):
             if mm.get("role") == "user":
                 latest_user_txt = _extract_clean_user_text(str(mm.get("content") or ""), include_web_results=False)
                 break
         matched_skills = [] if is_large else _match_relevant_skill_lines(system_prompt, latest_user_txt)
-        selected_tools = _select_ollama_tools_for_turn(tool_defs, messages, resolved_model, matched_skills=matched_skills) if tool_defs else []
-        has_web_ctx = any("<LIVE_INTERNET_SEARCH_RESULTS>" in str(m.get("content") or "") for m in messages[-3:])
+        selected_tools = (
+            []
+            if has_images
+            else (_select_ollama_tools_for_turn(tool_defs, messages, resolved_model, matched_skills=matched_skills) if tool_defs else [])
+        )
+        has_grounding_ctx = any(
+            any(tok in str(m.get("content") or "") for tok in ("<LIVE_INTERNET_SEARCH_RESULTS>", "<LOCAL_KNOWLEDGE_BASE_RESULTS>", "<ATTACHED_FILES>"))
+            for m in messages[-3:]
+        )
         eff_sys = (
             system_prompt
             if is_large
             else _compact_system_prompt_for_small_ollama(
                 system_prompt,
                 has_tools=bool(selected_tools),
-                has_web_context=has_web_ctx,
+                has_web_context=has_grounding_ctx,
                 matched_skills=matched_skills,
             )
         )
@@ -650,12 +740,16 @@ def call_provider_chat(
         last_user_idx = max((i for i, mm in enumerate(src_messages) if mm.get("role") == "user"), default=-1)
         for idx, m in enumerate(src_messages):
             role = m["role"]
+            img_b64s = [img["data_base64"] for img in (m.get("images") or []) if img.get("data_base64")]
             if not is_large and not selected_tools:
                 if role == "tool":
                     continue
                 if role == "user":
-                    keep_web = (idx == last_user_idx)
-                    ollama_msgs.append({"role": "user", "content": _extract_clean_user_text(str(m.get("content") or ""), include_web_results=keep_web)})
+                    keep_ctx = (idx == last_user_idx)
+                    u_msg: Dict[str, Any] = {"role": "user", "content": _extract_clean_user_text(str(m.get("content") or ""), include_web_results=keep_ctx)}
+                    if img_b64s:
+                        u_msg["images"] = img_b64s
+                    ollama_msgs.append(u_msg)
                 elif role == "assistant":
                     txt = str(m.get("content") or "").strip()
                     if txt and "Model Connection Notice" not in txt:
@@ -663,8 +757,11 @@ def call_provider_chat(
                 continue
 
             if role == "user" and not is_large:
-                keep_web = (idx == last_user_idx)
-                ollama_msgs.append({"role": "user", "content": _extract_clean_user_text(str(m.get("content") or ""), include_web_results=keep_web)})
+                keep_ctx = (idx == last_user_idx)
+                u_msg2: Dict[str, Any] = {"role": "user", "content": _extract_clean_user_text(str(m.get("content") or ""), include_web_results=keep_ctx)}
+                if img_b64s:
+                    u_msg2["images"] = img_b64s
+                ollama_msgs.append(u_msg2)
             elif role == "assistant" and m.get("tool_calls"):
                 tc_formatted = [
                     {"function": {"name": tc["name"], "arguments": tc.get("arguments") or {}}}
@@ -674,15 +771,19 @@ def call_provider_chat(
             elif role == "tool":
                 ollama_msgs.append({"role": "tool", "content": str(m.get("content") or "")})
             else:
-                ollama_msgs.append({"role": role, "content": str(m.get("content") or "")})
+                gen_msg: Dict[str, Any] = {"role": role, "content": str(m.get("content") or "")}
+                if role == "user" and img_b64s:
+                    gen_msg["images"] = img_b64s
+                ollama_msgs.append(gen_msg)
 
-        # Keep num_ctx constant across chat & tool turns so Ollama never triggers a 25s model reload
+        # True token-by-token streaming when `on_token` is supplied and no tool schemas are active
+        use_stream = bool(on_token is not None and not selected_tools)
         payload: Dict[str, Any] = {
             "model": resolved_model,
             "messages": ollama_msgs,
-            "stream": False,
+            "stream": use_stream,
             "keep_alive": "30m",
-            "options": {"temperature": temp, "num_ctx": num_ctx, "num_predict": 512},
+            "options": {"temperature": temp, "num_ctx": num_ctx, "num_predict": 768},
         }
         if selected_tools:
             payload["tools"] = _to_openai_tools(selected_tools)
@@ -693,6 +794,48 @@ def call_provider_chat(
             headers={"Content-Type": "application/json"},
             method="POST",
         )
+        if use_stream:
+            chunks_acc: List[str] = []
+            think_acc: List[str] = []
+            with urllib.request.urlopen(req, timeout=timeout_sec) as resp:
+                while True:
+                    raw_ln = resp.readline()
+                    if not raw_ln:
+                        break
+                    s_ln = raw_ln.decode("utf-8", errors="ignore").strip()
+                    if not s_ln:
+                        continue
+                    try:
+                        ev = json.loads(s_ln)
+                    except Exception:
+                        continue
+                    ev_msg = ev.get("message") or {}
+                    tok = ev_msg.get("content") or ""
+                    th = ev_msg.get("thinking") or ""
+                    if th:
+                        think_acc.append(th)
+                    if tok:
+                        chunks_acc.append(tok)
+                        try:
+                            on_token(tok)
+                        except Exception:
+                            break
+                    if ev.get("done"):
+                        break
+            raw_content = "".join(chunks_acc)
+            thinking = "".join(think_acc).strip()
+            think_match = re.search(r"<think>(.*?)</think>", raw_content, flags=re.DOTALL)
+            if think_match:
+                thinking = (thinking + "\n" + think_match.group(1).strip()).strip()
+                raw_content = re.sub(r"<think>.*?</think>", "", raw_content, flags=re.DOTALL).strip()
+            return {
+                "provider": "ollama",
+                "model": resolved_model,
+                "thinking": thinking,
+                "content": raw_content,
+                "tool_calls": [],
+            }
+
         try:
             with urllib.request.urlopen(req, timeout=timeout_sec) as resp:
                 body = json.loads(resp.read().decode("utf-8"))
@@ -790,7 +933,11 @@ def call_provider_chat(
         for m in messages:
             role = m["role"]
             if role == "user":
-                contents.append({"role": "user", "parts": [{"text": str(m.get("content") or "")}]})
+                u_parts: List[Dict[str, Any]] = [{"text": str(m.get("content") or "")}]
+                for img in m.get("images") or []:
+                    if img.get("data_base64"):
+                        u_parts.append({"inlineData": {"mimeType": img.get("mime_type") or "image/png", "data": img["data_base64"]}})
+                contents.append({"role": "user", "parts": u_parts})
             elif role == "assistant":
                 parts: List[Dict[str, Any]] = []
                 if m.get("content"):
@@ -881,7 +1028,23 @@ def call_provider_chat(
         for m in messages:
             role = m["role"]
             if role == "user":
-                c_msgs.append({"role": "user", "content": str(m.get("content") or "")})
+                u_imgs = [img for img in (m.get("images") or []) if img.get("data_base64")]
+                if u_imgs:
+                    c_blocks: List[Dict[str, Any]] = [
+                        {
+                            "type": "image",
+                            "source": {
+                                "type": "base64",
+                                "media_type": img.get("mime_type") or "image/png",
+                                "data": img["data_base64"],
+                            },
+                        }
+                        for img in u_imgs
+                    ]
+                    c_blocks.append({"type": "text", "text": str(m.get("content") or "")})
+                    c_msgs.append({"role": "user", "content": c_blocks})
+                else:
+                    c_msgs.append({"role": "user", "content": str(m.get("content") or "")})
             elif role == "assistant":
                 blocks: List[Dict[str, Any]] = []
                 if m.get("content"):
@@ -1003,7 +1166,15 @@ def call_provider_chat(
                 }
             )
         else:
-            o_msgs.append({"role": role, "content": str(m.get("content") or "")})
+            u_imgs = [img for img in (m.get("images") or []) if img.get("data_base64")] if role == "user" else []
+            if u_imgs:
+                o_parts: List[Dict[str, Any]] = [{"type": "text", "text": str(m.get("content") or "")}]
+                for img in u_imgs:
+                    mime = img.get("mime_type") or "image/png"
+                    o_parts.append({"type": "image_url", "image_url": {"url": f"data:{mime};base64,{img['data_base64']}"}})
+                o_msgs.append({"role": "user", "content": o_parts})
+            else:
+                o_msgs.append({"role": role, "content": str(m.get("content") or "")})
 
     o_body: Dict[str, Any] = {
         "model": resolved_model,

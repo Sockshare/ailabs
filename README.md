@@ -6,14 +6,17 @@
 
 **AiLabs** is a clean-room, zero-dependency, full-stack **2-in-1 Agentic Coding IDE + Embedded SkillForge AI Studio + Defensive AI Security Workbench** (`http://127.0.0.1:8120`) and CLI runtime (`cli.py` + `./bin/agentapi`) designed for developers, AppSec/Blue Team engineers, and multi-team organizations.
 
-Clone **one repo**, start **one zero-dependency Python server** (`./run.sh`), and navigate cleanly across **7 dedicated pages** from a single sleek top navigation bar:
-1. **`/` (`Prompting`)** — Calm, centered LLM conversation canvas for Local Ollama, Google Gemini, Claude, and OpenAI with collapsible history, one-click `🌐 Web` toggle, and slash commands.
-2. **`/skills` (`Skills`)** — App-store-style gallery showcasing **Built-in Skills (33, including 31 Cybersecurity)** AND **Your Created Skills**, with a clean slide-over inspector drawer.
-3. **`/builder` (`Skill Builder`)** — Native 3-mode wizard: Quick Markdown Skill Creator, Embedded SkillForge App & Preset Compiler (with 3× SHA-256 verification & `.zip` download), and Multi-Skill Orchestrator & Trigger Optimizer.
-4. **`/guardrails` (`Guardrails Lab`)** — Dedicated Local Ollama defensive OWASP LLM Top 10 & Agentic testing bench comparing Unprotected Raw Ollama vs. a 4-Layer Hardened Defense Pipeline side-by-side.
-5. **`/workspace` (`Workspace`)** — Dedicated Code Editor + File Tree and Session Artifacts / JSONL Transcripts inspector.
-6. **`/docs` (`Docs`)** — Clean chapter-by-chapter Documentation Portal with Previous/Next navigation and Live System Status.
-7. **`/settings` (`Settings`)** — Categorized settings for AI Providers & Keys, Model Tiers, copyable MCP Client Configs, and Guardrail Hooks & Sidecars.
+Clone **one repo**, start **one zero-dependency Python server** (`./run.sh`), and navigate cleanly across **10 dedicated pages** from a single sleek top navigation bar:
+1. **`/` (`Prompting`)** — Calm, centered LLM conversation canvas with **live SSE token streaming + Stop button**, auto-titled chats, sidebar search, inline rename, delete chat, `.md` export, one-click code block copy, custom **Personas** + **Edit & Resend / Regenerate**, drag-and-drop **file & image (vision) attachments**, `📚 Docs` Local RAG toggle, `🌐 Web` toggle, and a live model loading indicator.
+2. **`/skills` (`Skills`)** — App-store-style gallery showcasing **Built-in Skills (33, including 31 Cybersecurity)** AND **Your Created Skills**, with a slide-over inspector drawer and 1-click jump to run audits.
+3. **`/audits` (`Audits`)** — One-click **Security Audit Runner** for all 31 built-in deterministic cybersecurity skills (`--verify-determinism` SHA-256 verification), severity KPI cards, clickable findings that jump straight into `/workspace`, recent audit history, and `.md`/`.json` downloads.
+4. **`/builder` (`Skill Builder`)** — Native 3-mode wizard: Quick Markdown Skill Creator, Embedded SkillForge App & Preset Compiler (with 3× SHA-256 verification & `.zip` download), and Multi-Skill Orchestrator & Trigger Optimizer.
+5. **`/arena` (`Arena`)** — Side-by-side **Model Arena** comparing any two provider/model pairs on the same prompt with wall-clock latency, tokens/sec, word count, rendered Markdown, and a live winner scoreboard.
+6. **`/knowledge` (`Knowledge`)** — 100% local **RAG Knowledge Base** powered by Ollama `nomic-embed-text` embeddings (with pure-Python lexical fallback), supporting drag-and-drop uploads, local folder indexing, and live semantic retrieval testing.
+7. **`/guardrails` (`Guardrails Lab`)** — Dedicated Local Ollama defensive OWASP LLM Top 10 & Agentic testing bench comparing Unprotected Raw Ollama vs. a 4-Layer Hardened Defense Pipeline side-by-side.
+8. **`/workspace` (`Workspace`)** — Dedicated Code Editor + File Tree and Session Artifacts / JSONL Transcripts inspector.
+9. **`/docs` (`Docs`)** — Clean chapter-by-chapter Documentation Portal with Previous/Next navigation and Live System Status.
+10. **`/settings` (`Settings`)** — Categorized settings for AI Providers & Keys, **Ollama RAM & Model Manager** (view resident RAM usage, 1-click `Unload RAM`, `Warm Load`, `Delete`, and `Pull Model` with live SSE progress), Model Tiers, copyable MCP Client Configs, and Guardrail Hooks & Sidecars.
 
 ---
 

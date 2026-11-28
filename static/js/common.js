@@ -61,8 +61,11 @@ function renderTopNav(activePage) {
   const links = [
     { id: "prompt", label: "Prompting", href: "/" },
     { id: "skills", label: "Skills", href: "/skills", countId: "nav-skills-count" },
-    { id: "builder", label: "Skill Builder", href: "/builder" },
-    { id: "guardrails", label: "Guardrails Lab", href: "/guardrails" },
+    { id: "audits", label: "Audits", href: "/audits" },
+    { id: "builder", label: "Builder", href: "/builder" },
+    { id: "arena", label: "Arena", href: "/arena" },
+    { id: "knowledge", label: "Knowledge", href: "/knowledge" },
+    { id: "guardrails", label: "Guardrails", href: "/guardrails" },
     { id: "workspace", label: "Workspace", href: "/workspace" },
     { id: "docs", label: "Docs", href: "/docs" },
     { id: "settings", label: "Settings", href: "/settings" }
@@ -88,7 +91,7 @@ function renderTopNav(activePage) {
       </nav>
 
       <div class="nav-right">
-        <a href="/settings" class="status-pill" id="nav-provider-pill" title="Configure AI Providers & Local Ollama">
+        <a href="/settings" class="status-pill" id="nav-provider-pill" title="Configure AI Providers &amp; Local Ollama">
           <span class="status-dot" id="nav-status-dot"></span>
           <span id="nav-status-label">Checking...</span>
         </a>
@@ -127,11 +130,26 @@ async function refreshGlobalNavMeta() {
   }
 }
 
+// Delegated one-click Copy button for every code block rendered across the app
+document.addEventListener("click", async (e) => {
+  const btn = e.target.closest(".code-copy-btn");
+  if (!btn) return;
+  const wrap = btn.closest(".code-block-wrap");
+  const pre = wrap?.querySelector("pre");
+  if (!pre) return;
+  try {
+    await navigator.clipboard.writeText(pre.innerText || pre.textContent || "");
+    const orig = btn.textContent;
+    btn.textContent = "Copied";
+    setTimeout(() => { btn.textContent = orig; }, 1600);
+  } catch (_) {}
+});
+
 function renderRichMarkdown(md) {
   if (!md) return "";
   let html = esc(md);
 
-  // Diff blocks
+  // Diff blocks with copy button
   html = html.replace(/```diff\n([\s\S]*?)```/g, (_, diffBody) => {
     const colored = diffBody
       .split("\n")
@@ -141,13 +159,13 @@ function renderRichMarkdown(md) {
         return ln;
       })
       .join("\n");
-    return `<pre class="code-block" style="margin:10px 0;">${colored}</pre>`;
+    return `<div class="code-block-wrap"><div class="code-block-bar"><span>diff</span><button type="button" class="code-copy-btn">Copy</button></div><pre class="code-block">${colored}</pre></div>`;
   });
 
-  // Generic code blocks
+  // Generic code blocks with one-click Copy button
   html = html.replace(/```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g, (_, lang, code) => {
-    const tag = lang ? `<div class="muted-sm" style="margin-bottom:6px;">${lang}</div>` : "";
-    return `<pre class="code-block" style="margin:10px 0;">${tag}${code}</pre>`;
+    const lbl = lang || "code";
+    return `<div class="code-block-wrap"><div class="code-block-bar"><span>${lbl}</span><button type="button" class="code-copy-btn">Copy</button></div><pre class="code-block">${code}</pre></div>`;
   });
 
   // GitHub Alerts

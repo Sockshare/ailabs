@@ -21,6 +21,7 @@
     <div class="portal-layout">
       <aside class="portal-nav" id="settings-nav" aria-label="Settings Categories">
         <button type="button" class="portal-nav-btn active" data-spane="providers">AI Providers &amp; Keys</button>
+        <button type="button" class="portal-nav-btn" data-spane="ollama">Ollama Models &amp; RAM</button>
         <button type="button" class="portal-nav-btn" data-spane="tiers">Model Tiers</button>
         <button type="button" class="portal-nav-btn" data-spane="mcp">MCP Integrations</button>
         <button type="button" class="portal-nav-btn" data-spane="hooks">Hooks &amp; Sidecars</button>
@@ -69,7 +70,47 @@
           </div>
         </section>
 
-        <!-- PANEL 2: MODEL TIERS -->
+        <!-- PANEL 2: OLLAMA RAM & MODEL MANAGER -->
+        <section id="spane-ollama" class="card settings-pane">
+          <div class="row-between" style="margin-bottom:12px;">
+            <div>
+              <h2 class="card-title" style="margin:0;">Ollama RAM &amp; Local Model Manager</h2>
+              <p class="muted-sm">Inspect models currently resident in RAM, unload unused models to free memory, or pull new models.</p>
+            </div>
+            <button id="btn-refresh-ollama-ram" type="button" class="btn btn-secondary btn-xs">Refresh RAM</button>
+          </div>
+
+          <div class="field" style="margin-top:16px;">
+            <div class="field-label">Currently Loaded in RAM (<code>/api/ps</code>)</div>
+            <div id="ollama-loaded-list" class="muted-sm">Checking memory...</div>
+          </div>
+
+          <div class="field" style="margin-top:18px;padding-top:16px;border-top:1px solid var(--border);">
+            <label class="field-label" for="ollama-pull-name">Pull New Model from Ollama Library</label>
+            <div class="row">
+              <input id="ollama-pull-name" type="text" class="input" placeholder="e.g. llama3.2:3b, phi3:mini, nomic-embed-text" />
+              <button id="btn-ollama-pull" type="button" class="btn btn-primary btn-sm">Pull Model</button>
+            </div>
+            <div id="ollama-pull-loader" class="model-loader-banner card-variant" style="margin-top:10px;margin-bottom:0;">
+              <div class="model-loader-inner">
+                <div class="model-loader-meta">
+                  <span id="ollama-pull-label">Pulling model...</span>
+                  <span id="ollama-pull-pct" class="muted-sm" style="font-family:var(--font-mono);">0%</span>
+                </div>
+                <div class="model-progress-track">
+                  <div id="ollama-pull-fill" class="model-progress-fill"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="field" style="margin-top:18px;padding-top:16px;border-top:1px solid var(--border);">
+            <div class="field-label">Installed Local Models (<code>/api/tags</code>)</div>
+            <div id="ollama-installed-list" class="muted-sm">Loading installed models...</div>
+          </div>
+        </section>
+
+        <!-- PANEL 3: MODEL TIERS -->
         <section id="spane-tiers" class="card settings-pane">
           <h2 class="card-title">Smart Model Tiers</h2>
           <p class="muted" style="margin-bottom:18px;">Map <code>pro</code>, <code>flash</code>, and <code>flash_lite</code> aliases for the active provider.</p>
@@ -103,7 +144,7 @@
           </div>
         </section>
 
-        <!-- PANEL 3: MCP INTEGRATIONS -->
+        <!-- PANEL 4: MCP INTEGRATIONS -->
         <section id="spane-mcp" class="card settings-pane">
           <div class="row-between" style="margin-bottom:10px;">
             <h2 class="card-title" style="margin:0;">MCP Client Configuration</h2>
@@ -113,7 +154,7 @@
           <pre id="mcp-json-box" class="code-block" style="max-height:360px;">Loading MCP config...</pre>
         </section>
 
-        <!-- PANEL 4: GUARDRAIL HOOKS & SIDECARS -->
+        <!-- PANEL 5: GUARDRAIL HOOKS & SIDECARS -->
         <section id="spane-hooks" class="card settings-pane">
           <h2 class="card-title">Guardrail Hooks &amp; Background Sidecars</h2>
           <p class="muted" style="margin-bottom:14px;">Deterministic <code>PreToolUse</code> / <code>PostToolUse</code> policies and active background sidecars discovered in the current workspace.</p>

@@ -14,13 +14,16 @@ const DOC_CHAPTERS = [
       <table class="data-table">
         <thead><tr><th>Page</th><th>URL</th><th>Purpose</th></tr></thead>
         <tbody>
-          <tr><td><strong>Prompting</strong></td><td><code>/</code></td><td>Clean conversation canvas with Local Ollama, Google Gemini, Claude, or OpenAI and one-click Web Search</td></tr>
-          <tr><td><strong>Skills</strong></td><td><code>/skills</code></td><td>Gallery of all Built-in Skills (33, including 31 Cybersecurity) and Your Created Skills with slide-over inspector</td></tr>
-          <tr><td><strong>Skill Builder</strong></td><td><code>/builder</code></td><td>Create Markdown skills, compile apps/presets with embedded SkillForge, or run orchestrators &amp; trigger optimizers</td></tr>
-          <tr><td><strong>Guardrails Lab</strong></td><td><code>/guardrails</code></td><td>Defensive OWASP LLM Top 10 &amp; Agentic testing bench on local Ollama comparing Raw vs. 4-Layer Hardened defenses</td></tr>
+          <tr><td><strong>Prompting</strong></td><td><code>/</code></td><td>Live SSE token streaming + Stop, auto-titling, search/rename/export/delete chats, personas, file/image attachments, Web &amp; Docs grounding</td></tr>
+          <tr><td><strong>Skills</strong></td><td><code>/skills</code></td><td>Gallery of all Built-in Skills (33, including 31 Cybersecurity) and Your Created Skills with slide-over inspector &amp; one-click Run Audit</td></tr>
+          <tr><td><strong>Audits</strong></td><td><code>/audits</code></td><td>One-click deterministic Security Audit Runner for all 31 built-in cybersecurity skills with SHA-256 verification and Markdown/JSON export</td></tr>
+          <tr><td><strong>Builder</strong></td><td><code>/builder</code></td><td>Create Markdown skills, compile apps/presets with embedded SkillForge, or run orchestrators &amp; trigger optimizers</td></tr>
+          <tr><td><strong>Arena</strong></td><td><code>/arena</code></td><td>Side-by-side Model Arena comparing two local or cloud models on quality, latency, and tokens/sec with live voting</td></tr>
+          <tr><td><strong>Knowledge</strong></td><td><code>/knowledge</code></td><td>Local RAG Knowledge Base powered by Ollama <code>nomic-embed-text:latest</code> (upload files or index folders, toggle <code>📚 Docs</code> in Prompting)</td></tr>
+          <tr><td><strong>Guardrails</strong></td><td><code>/guardrails</code></td><td>Defensive OWASP LLM Top 10 &amp; Agentic testing bench on local Ollama comparing Raw vs. 4-Layer Hardened defenses</td></tr>
           <tr><td><strong>Workspace</strong></td><td><code>/workspace</code></td><td>Code editor with workspace explorer plus conversation artifacts and JSONL transcript inspection</td></tr>
           <tr><td><strong>Docs</strong></td><td><code>/docs</code></td><td>Focused chapter-by-chapter documentation, CLI commands, and live runtime telemetry</td></tr>
-          <tr><td><strong>Settings</strong></td><td><code>/settings</code></td><td>Configure Ollama URL, cloud API keys, model tiers, MCP client configs, hooks, and background sidecars</td></tr>
+          <tr><td><strong>Settings</strong></td><td><code>/settings</code></td><td>Configure AI providers, Ollama RAM/Model Manager (Unload/Pull/Delete), model tiers, MCP configs, hooks, and sidecars</td></tr>
         </tbody>
       </table>
       <h3>Keyboard Shortcuts</h3>

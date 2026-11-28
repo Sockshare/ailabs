@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Security Audits — AiLabs</title>
+  <link rel="stylesheet" href="/static/css/app.css" />
+</head>
+<body>
+  <div id="app-nav-root"></div>
+
+  <main class="page-shell">
+    <div class="page-header">
+      <div>
+        <h1 class="page-title">Security Audit Runner</h1>
+        <p class="page-subtitle">Run any of the 31 built-in deterministic cybersecurity skills against a local folder with canonical SHA-256 verification and exportable reports.</p>
+      </div>
+      <div class="row" id="audit-export-actions" style="display:none;">
+        <button id="btn-dl-md" type="button" class="btn btn-secondary btn-sm">Download .md</button>
+        <button id="btn-dl-json" type="button" class="btn btn-secondary btn-sm">Download .json</button>
+      </div>
+    </div>
+
+    <!-- Clean Single-Row Runner Bar -->
+    <div class="guardrails-bar">
+      <div class="row row-wrap" style="flex:1;">
+        <select id="audit-skill-select" class="select select-inline" style="min-width:290px;" title="Choose a Built-in Cybersecurity Skill"></select>
+        <input id="audit-target-path" type="text" class="input" style="max-width:380px;" placeholder="/path/to/target/directory" />
+      </div>
+      <button id="btn-run-audit" type="button" class="btn btn-primary btn-sm">Run Deterministic Audit</button>
+    </div>
+
+    <div id="audit-status" class="muted" style="margin-bottom:16px;"></div>
+
+    <!-- Results Stage -->
+    <div id="audit-results-area" style="display:none;">
+      <div class="sev-strip">
+        <div class="sev-tile sev-crit"><div class="sev-num" id="sev-crit">0</div><div class="sev-lbl">Critical</div></div>
+        <div class="sev-tile sev-high"><div class="sev-num" id="sev-high">0</div><div class="sev-lbl">High</div></div>
+        <div class="sev-tile sev-med"><div class="sev-num" id="sev-med">0</div><div class="sev-lbl">Medium</div></div>
+        <div class="sev-tile"><div class="sev-num" id="sev-low">0</div><div class="sev-lbl">Low / Info</div></div>
+        <div class="sev-tile sev-ok"><div class="sev-num" id="sev-sha">—</div><div class="sev-lbl" id="sev-sha-lbl">SHA-256 Determinism</div></div>
+      </div>
+
+      <div class="card" style="margin-bottom:20px;">
+        <div class="row-between" style="margin-bottom:14px;flex-wrap:wrap;">
+          <div>
+            <h2 id="audit-report-title" class="card-title" style="margin:0;">Audit Findings</h2>
+            <div id="audit-report-meta" class="muted-sm"></div>
+          </div>
+          <div class="segmented" id="audit-sev-filter">
+            <button type="button" class="seg-btn active" data-sev="ALL">All</button>
+            <button type="button" class="seg-btn" data-sev="CRITICAL">Critical</button>
+            <button type="button" class="seg-btn" data-sev="HIGH">High</button>
+            <button type="button" class="seg-btn" data-sev="MEDIUM">Medium</button>
+            <button type="button" class="seg-btn" data-sev="LOW">Low</button>
+          </div>
+        </div>
+        <div style="overflow-x:auto;">
+          <table class="data-table">
+            <thead>
+              <tr><th>Severity</th><th>Rule</th><th>File &amp; Line</th><th>Finding</th><th>Remediation</th></tr>
+            </thead>
+            <tbody id="audit-findings-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- Recent Runs History -->
+    <div class="card">
+      <h2 class="card-title">Recent Audit Runs</h2>
+      <div id="audit-history-list" class="muted-sm">No runs recorded yet.</div>
+    </div>
+  </main>
+
+  <script src="/static/js/common.js"></script>
+  <script src="/static/js/audits.js"></script>
+</body>
+</html>

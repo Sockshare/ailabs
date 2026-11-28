@@ -423,13 +423,20 @@ class TestNativeToolsAsyncTasksTranscriptsAndHttpServer(unittest.TestCase):
                 self.assertEqual(h["native_tools_count"], 22)
                 self.assertTrue(h.get("skillforge_embedded"))
                 self.assertTrue(h.get("guardrails_lab"))
+                self.assertTrue(h.get("streaming_sse"))
+                self.assertTrue(h.get("audit_runner"))
+                self.assertTrue(h.get("knowledge_base"))
+                self.assertTrue(h.get("model_arena"))
                 self.assertEqual(set(h["providers"]), {"ollama", "google", "claude", "openai"})
 
-            # Verify all 7 dedicated multi-page routes serve clean separate pages
+            # Verify all 10 dedicated multi-page routes serve clean separate pages
             expected_pages = {
                 "/": "Prompting — AiLabs",
                 "/skills": "Skills Showcase — AiLabs",
+                "/audits": "Security Audits — AiLabs",
                 "/builder": "Skill Builder — AiLabs",
+                "/arena": "Model Arena — AiLabs",
+                "/knowledge": "Knowledge Base — AiLabs",
                 "/guardrails": "AI Guardrails Lab — AiLabs",
                 "/workspace": "Workspace — AiLabs",
                 "/docs": "Documentation — AiLabs",
@@ -445,6 +452,11 @@ class TestNativeToolsAsyncTasksTranscriptsAndHttpServer(unittest.TestCase):
                     if page_path == "/":
                         self.assertIn("prompt-model-loader", ui)
                         self.assertIn("btn-new-chat-top", ui)
+                        self.assertIn("persona-select", ui)
+                        self.assertIn("btn-kb-toggle", ui)
+                        self.assertIn("btn-attach-file", ui)
+                        self.assertIn("btn-export-chat", ui)
+                        self.assertIn("btn-stop-stream", ui)
 
             # Live loaded models & preload endpoint check
             with urllib.request.urlopen(f"{base}/api/providers/loaded") as r:
@@ -462,15 +474,112 @@ class TestNativeToolsAsyncTasksTranscriptsAndHttpServer(unittest.TestCase):
                 self.assertEqual(pre["provider"], "openai")
                 self.assertIn("message", pre)
 
-            # Conversation creation & deletion check (+ path traversal rejection)
+            # Personas preset endpoint
+            with urllib.request.urlopen(f"{base}/api/personas") as r:
+                per = json.loads(r.read().decode("utf-8"))
+                self.assertGreaterEqual(len(per.get("personas", [])), 5)
+
+            # One-Click Security Audit Runner (31 skills + deterministic run)
+            with urllib.request.urlopen(f"{base}/api/audits/skills") as r:
+                aud_meta = json.loads(r.read().decode("utf-8"))
+                self.assertEqual(len(aud_meta.get("skills", [])), 31)
+
+            aud_req = urllib.request.Request(
+                f"{base}/api/audits/run",
+                data=json.dumps(
+                    {
+                        "skill_slug": "secrets-and-credential-scanner",
+                        "target_path": str(ROOT_DIR / "ailabs"),
+                        "verify_determinism": True,
+                    }
+                ).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(aud_req) as r:
+                aud_res = json.loads(r.read().decode("utf-8"))
+                self.assertTrue(aud_res.get("ok"))
+                self.assertTrue(aud_res["report"]["determinism_verified"])
+                self.assertIn("# ", aud_res["markdown"])
+
+            # Local RAG Knowledge Base CRUD + retrieval (lexical mode for isolated test speed)
+            kb_add_req = urllib.request.Request(
+                f"{base}/api/knowledge/add",
+                data=json.dumps(
+                    {
+                        "name": "architecture-notes.md",
+                        "content": "AiLabs uses zero external pip dependencies and runs deterministic security audits on port 8120.",
+                        "use_ollama_embeddings": False,
+                    }
+                ).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(kb_add_req) as r:
+                kb_add = json.loads(r.read().decode("utf-8"))
+                self.assertTrue(kb_add.get("ok"))
+                kb_doc_id = kb_add["document"]["id"]
+
+            kb_search_req = urllib.request.Request(
+                f"{base}/api/knowledge/search",
+                data=json.dumps({"query": "port 8120 deterministic security audits", "top_k": 3, "use_ollama_embeddings": False}).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(kb_search_req) as r:
+                kb_hits = json.loads(r.read().decode("utf-8"))
+                self.assertGreaterEqual(len(kb_hits.get("results", [])), 1)
+                self.assertEqual(kb_hits["results"][0]["doc_name"], "architecture-notes.md")
+
+            kb_del_req = urllib.request.Request(f"{base}/api/knowledge/{kb_doc_id}", method="DELETE")
+            with urllib.request.urlopen(kb_del_req) as r:
+                kb_del = json.loads(r.read().decode("utf-8"))
+                self.assertTrue(kb_del.get("deleted"))
+
+            # Conversation creation, rename, auto-title, export .md, rewind, and deletion check
             c_req = urllib.request.Request(
                 f"{base}/api/conversations",
-                data=json.dumps({"title": "Temp Delete Test"}).encode("utf-8"),
+                data=json.dumps({"title": "New Conversation"}).encode("utf-8"),
                 headers={"Content-Type": "application/json"},
                 method="POST",
             )
             with urllib.request.urlopen(c_req) as r:
                 tmp_cid = json.loads(r.read().decode("utf-8"))["conversation"]["conversation_id"]
+
+            from ailabs.brain import auto_title_conversation_if_default
+            auto_t = auto_title_conversation_if_default(tmp_cid, "Explain how deterministic security audits work in Python")
+            self.assertIn("Explain how deterministic", auto_t)
+
+            ren_req = urllib.request.Request(
+                f"{base}/api/conversations/{tmp_cid}/rename",
+                data=json.dumps({"title": "Renamed Audit Chat"}).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(ren_req) as r:
+                ren_res = json.loads(r.read().decode("utf-8"))
+                self.assertEqual(ren_res["conversation"]["title"], "Renamed Audit Chat")
+
+            append_transcript_step(tmp_cid, "USER_EXPLICIT", "USER_INPUT", "First user question")
+            append_transcript_step(tmp_cid, "MODEL", "PLANNER_RESPONSE", "First assistant answer")
+            append_transcript_step(tmp_cid, "USER_EXPLICIT", "USER_INPUT", "Second question to rewind")
+
+            with urllib.request.urlopen(f"{base}/api/conversations/{tmp_cid}/export") as r:
+                md_export = r.read().decode("utf-8")
+                self.assertIn("# Renamed Audit Chat", md_export)
+                self.assertIn("First assistant answer", md_export)
+
+            rw_req = urllib.request.Request(
+                f"{base}/api/conversations/{tmp_cid}/rewind",
+                data=json.dumps({"step_index": 2}).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(rw_req) as r:
+                rw_res = json.loads(r.read().decode("utf-8"))
+                self.assertEqual(rw_res["step_count"], 2)
+                self.assertEqual(len(read_transcript(tmp_cid)), 2)
+
             del_req = urllib.request.Request(f"{base}/api/conversations/{tmp_cid}", method="DELETE")
             with urllib.request.urlopen(del_req) as r:
                 del_res = json.loads(r.read().decode("utf-8"))
@@ -479,6 +588,17 @@ class TestNativeToolsAsyncTasksTranscriptsAndHttpServer(unittest.TestCase):
 
             from ailabs.brain import delete_conversation
             self.assertFalse(delete_conversation("../outside"))
+
+            # Verify RAG & attached files context preservation for small local Ollama models
+            from ailabs.providers import _extract_clean_user_text
+            ctx_msg = (
+                "<USER_REQUEST>\nSummarize these files\n</USER_REQUEST>\n"
+                "<ATTACHED_FILES>\n[FILE: demo.py]\nprint('hi')\n</ATTACHED_FILES>\n"
+                "<LOCAL_KNOWLEDGE_BASE_RESULTS>\n[DOC: guide.md] Use port 8120\n</LOCAL_KNOWLEDGE_BASE_RESULTS>"
+            )
+            preserved_ctx = _extract_clean_user_text(ctx_msg, include_web_results=True)
+            self.assertIn("print('hi')", preserved_ctx)
+            self.assertIn("Use port 8120", preserved_ctx)
 
             # Embedded SkillForge Studio HTML & API routes mounted inside AiLabs
             with urllib.request.urlopen(f"{base}/skillforge-studio") as r:

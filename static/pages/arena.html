@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Model Arena — AiLabs</title>
+  <link rel="stylesheet" href="/static/css/app.css" />
+</head>
+<body>
+  <div id="app-nav-root"></div>
+
+  <main class="page-shell">
+    <div class="page-header">
+      <div>
+        <h1 class="page-title">Side-by-Side Model Arena</h1>
+        <p class="page-subtitle">Send one prompt to two models at once and compare quality, latency, and speed (tokens/sec) side-by-side.</p>
+      </div>
+      <div id="arena-scoreboard" class="tag tag-slate">Score — A: 0 · B: 0 · Ties: 0</div>
+    </div>
+
+    <!-- Model Pair Bar -->
+    <div class="guardrails-bar">
+      <div class="row row-wrap" style="flex:1;">
+        <strong style="font-size:0.84rem;color:var(--cyan);">Model A</strong>
+        <select id="arena-left-provider" class="select select-inline">
+          <option value="ollama">Ollama (Local)</option>
+          <option value="google">Google Gemini</option>
+          <option value="claude">Claude API</option>
+          <option value="openai">OpenAI API</option>
+        </select>
+        <select id="arena-left-model" class="select select-inline" style="min-width:170px;"></select>
+
+        <span class="muted-sm" style="margin:0 8px;">vs</span>
+
+        <strong style="font-size:0.84rem;color:#a5b4fc;">Model B</strong>
+        <select id="arena-right-provider" class="select select-inline">
+          <option value="ollama">Ollama (Local)</option>
+          <option value="google">Google Gemini</option>
+          <option value="claude">Claude API</option>
+          <option value="openai">OpenAI API</option>
+        </select>
+        <select id="arena-right-model" class="select select-inline" style="min-width:170px;"></select>
+      </div>
+    </div>
+
+    <!-- Prompt Card -->
+    <div class="card" style="margin-bottom:20px;">
+      <div class="field">
+        <label class="field-label" for="arena-prompt">Prompt to Compare</label>
+        <textarea id="arena-prompt" class="textarea" rows="3" placeholder="e.g. Write a clean Python decorator that retries flaky HTTP requests with exponential backoff and jitter."></textarea>
+      </div>
+      <details class="disclosure-box" style="margin-top:0;margin-bottom:14px;">
+        <summary>Optional System Prompt</summary>
+        <div style="margin-top:10px;">
+          <textarea id="arena-sys" class="textarea" rows="2" placeholder="Optional shared system instructions for both models..."></textarea>
+        </div>
+      </details>
+      <div class="row row-between">
+        <span id="arena-status" class="muted-sm"></span>
+        <button id="btn-arena-run" type="button" class="btn btn-primary btn-sm">Compare Models</button>
+      </div>
+    </div>
+
+    <!-- Results Grid -->
+    <div id="arena-results"></div>
+  </main>
+
+  <script src="/static/js/common.js"></script>
+  <script src="/static/js/arena.js"></script>
+</body>
+</html>

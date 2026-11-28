@@ -14,6 +14,7 @@ from ailabs.brain import (
     APP_DATA_DIR,
     BRAIN_ROOT,
     append_transcript_step,
+    auto_title_conversation_if_default,
     build_llm_messages_with_compaction,
     drain_inbox_messages,
     enqueue_message,
@@ -24,6 +25,7 @@ from ailabs.brain import (
     utc_now_iso,
 )
 from ailabs.customizations import discover_all_customizations, run_lifecycle_hooks
+from ailabs.knowledge_base import format_knowledge_context, search_knowledge_base
 from ailabs.mcp_hub import sync_mcp_servers
 from ailabs.providers import call_provider_chat, resolve_provider_and_model
 from ailabs.sidecars import list_sidecars
@@ -45,6 +47,29 @@ SLASH_COMMANDS: Dict[str, str] = {
     "/owl": "Apply deep multi-perspective architectural analysis, threat/failure-mode modeling, and rigorous empirical verification.",
     "/teamwork-preview": "Decompose the project into parallel tracks and spawn specialized subagents via `invoke_subagent` (`research` / `self` / custom) to collaborate.",
     "/browser": "Inspect web documentation or live local HTTP endpoints using `read_url_content` and `search_web`.",
+}
+
+PERSONA_PRESETS: Dict[str, Dict[str, str]] = {
+    "default": {
+        "label": "Default Assistant",
+        "prompt": "",
+    },
+    "code_reviewer": {
+        "label": "Senior Code Reviewer",
+        "prompt": "Act as a strict senior staff engineer performing a code review. Highlight correctness bugs, edge cases, security weaknesses, and concrete fixes concisely.",
+    },
+    "appsec_auditor": {
+        "label": "AppSec & Blue Team",
+        "prompt": "Act as a defensive Application Security and Blue Team analyst. Map findings to OWASP/CWE controls and recommend pragmatic engineering mitigations.",
+    },
+    "architect": {
+        "label": "Systems Architect",
+        "prompt": "Act as a principal systems architect. Emphasize clean boundaries, failure modes, latency/scalability trade-offs, and clear structure.",
+    },
+    "concise": {
+        "label": "Ultra-Concise",
+        "prompt": "Be maximally concise and direct. Answer in crisp bullet points or minimal code without filler.",
+    },
 }
 
 
@@ -280,8 +305,20 @@ def run_agent_turn(
     extra_role_prompt: str = "",
     max_steps: int = 10,
     internet_access: bool = False,
+    knowledge_base: bool = False,
+    persona: str = "default",
+    custom_system_prompt: str = "",
+    attachments: Optional[List[Dict[str, Any]]] = None,
+    on_event: Optional[Any] = None,
 ) -> Dict[str, Any]:
-    """Execute a complete multi-step ReAct agent turn across Ollama, Google Gemini, Claude, or OpenAI."""
+    """Execute a complete multi-step ReAct agent turn across Ollama, Gemini, Claude, or OpenAI with optional SSE streaming."""
+    def _emit(ev: Dict[str, Any]) -> None:
+        if on_event is not None:
+            try:
+                on_event(ev)
+            except Exception:
+                pass
+
     meta = ensure_conversation_brain(conversation_id)
     if workspace_override:
         meta["workspace"] = str(Path(workspace_override).expanduser().resolve())
@@ -291,6 +328,9 @@ def run_agent_turn(
     meta["state"] = "running"
     meta["pending_question"] = None
     save_conversation_metadata(meta)
+
+    # Auto-title fresh conversations from the user's first prompt
+    auto_title = auto_title_conversation_if_default(conversation_id, user_message)
 
     ws_dir = Path(meta["workspace"]).resolve()
     ws_dir.mkdir(parents=True, exist_ok=True)
@@ -305,7 +345,29 @@ def run_agent_turn(
             content=f"[{im['timestamp']}] From {im['sender']} ({im.get('title','update')}):\n{im['content']}",
         )
 
-    # 2. Record `<USER_REQUEST>` + `<ADDITIONAL_METADATA>` into transcript
+    # 2. Process attached text files & vision images
+    text_attach_blocks: List[str] = []
+    turn_images: List[Dict[str, str]] = []
+    for att in attachments or []:
+        aname = str(att.get("name") or "file").strip()
+        mime = str(att.get("mime_type") or "").strip().lower()
+        if mime.startswith("image/") and att.get("data_base64"):
+            b64_raw = str(att["data_base64"])
+            if "," in b64_raw and b64_raw.startswith("data:"):
+                b64_raw = b64_raw.split(",", 1)[1]
+            turn_images.append({"name": aname, "mime_type": mime, "data_base64": b64_raw})
+        elif att.get("content_text"):
+            snippet = str(att["content_text"])[:16000]
+            text_attach_blocks.append(f"--- File: {aname} ---\n{snippet}")
+
+    attach_wrapper = ""
+    if text_attach_blocks:
+        attach_wrapper = "<ATTACHED_FILES>\n" + "\n\n".join(text_attach_blocks) + "\n</ATTACHED_FILES>"
+    if turn_images:
+        img_names = ", ".join(im["name"] for im in turn_images)
+        attach_wrapper = (attach_wrapper + f"\n[Attached image(s): {img_names}]").strip()
+
+    # Record `<USER_REQUEST>` + `<ADDITIONAL_METADATA>` into transcript
     now_local = datetime.now().astimezone()
     expanded_req = _expand_slash_command(user_message)
     add_meta_lines = [
@@ -315,7 +377,10 @@ def run_agent_turn(
         add_meta_lines.append(f"Open file in editor: {active_file}" + (f" (cursor line {cursor_line})" if cursor_line else ""))
     formatted_user_turn = (
         f"<USER_REQUEST>\n{expanded_req}\n</USER_REQUEST>\n"
-        f"<ADDITIONAL_METADATA>\n" + "\n".join(add_meta_lines) + "\n</ADDITIONAL_METADATA>"
+        + (f"{attach_wrapper}\n" if attach_wrapper else "")
+        + "<ADDITIONAL_METADATA>\n"
+        + "\n".join(add_meta_lines)
+        + "\n</ADDITIONAL_METADATA>"
     )
     append_transcript_step(
         conversation_id=conversation_id,
@@ -324,10 +389,12 @@ def run_agent_turn(
         content=formatted_user_turn,
     )
 
-    # 3. Discover workspace customizations & sync Eager/Lazy MCP schemas
+    # 3. Discover workspace customizations & compose role/persona system prompt
     customizations = discover_all_customizations(ws_dir, active_file=active_file)
     mcp_sync = sync_mcp_servers(customizations["mcp_servers"]) if enable_mcp_tools else {"schema_root": "", "eager_tool_defs": [], "servers": {}}
-    sys_prompt = compose_agent_system_prompt(conversation_id, ws_dir, customizations, mcp_sync, extra_role_prompt=extra_role_prompt)
+    persona_prompt = (PERSONA_PRESETS.get((persona or "default").lower()) or {}).get("prompt") or ""
+    combined_role = "\n".join(p for p in (persona_prompt, custom_system_prompt.strip(), extra_role_prompt.strip()) if p)
+    sys_prompt = compose_agent_system_prompt(conversation_id, ws_dir, customizations, mcp_sync, extra_role_prompt=combined_role)
 
     tool_defs = get_native_tool_declarations(
         enable_write=enable_write_tools,
@@ -338,12 +405,37 @@ def run_agent_turn(
     executed_steps: List[Dict[str, Any]] = []
     final_reply = ""
     final_thinking = ""
+    grounding_blocks: List[str] = []
+
+    # 3a. Optional Local RAG Knowledge Base retrieval
+    raw_stripped = user_message.strip()
+    if knowledge_base and raw_stripped:
+        _emit({"type": "status", "text": "Searching local RAG Knowledge Base..."})
+        kb_res = search_knowledge_base(raw_stripped, top_k=4)
+        kb_block = format_knowledge_context(kb_res)
+        if kb_block:
+            grounding_blocks.append(kb_block)
+            kb_step = append_transcript_step(
+                conversation_id=conversation_id,
+                source="SYSTEM",
+                step_type="PLANNER_RESPONSE",
+                content="",
+                tool_calls=[{"id": "kb_search_0", "name": "knowledge_base_search", "arguments": {"query": raw_stripped}}],
+                tool_results=[
+                    {
+                        "id": "kb_search_0",
+                        "name": "knowledge_base_search",
+                        "arguments": {"query": raw_stripped},
+                        "output": json.dumps(kb_res, indent=2),
+                    }
+                ],
+            )
+            executed_steps.append(kb_step)
 
     # 3b. Pre-flight Live Internet Access (when 🌐 Internet Access button is ON or /browser is used)
-    raw_stripped = user_message.strip()
     wants_web = bool(internet_access) or raw_stripped.startswith("/browser") or raw_stripped.startswith("/web ")
-    web_grounding_block = ""
     if wants_web and raw_stripped:
+        _emit({"type": "status", "text": "Searching live web..."})
         clean_q = re.sub(r"^/(browser|web)\s*", "", raw_stripped).strip()
         pasted_urls = re.findall(r"https?://[^\s<>)\"']+", clean_q)[:2]
         search_q = re.sub(r"https?://[^\s<>)\"']+", "", clean_q).strip() or (pasted_urls[0] if pasted_urls else clean_q)
@@ -383,17 +475,31 @@ def run_agent_turn(
             tool_results=web_tool_results,
         )
         executed_steps.append(web_step)
-        web_grounding_block = _format_web_grounding_block(search_payload, fetched_pages)
+        grounding_blocks.append(_format_web_grounding_block(search_payload, fetched_pages))
+
+    combined_grounding = "\n\n".join(grounding_blocks)
 
     for _step in range(max_steps):
         llm_messages = build_llm_messages_with_compaction(conversation_id)
-        if web_grounding_block:
-            # Attach live web context to the latest user turn in-memory so both local Ollama and Cloud models stay grounded
+        # Attach grounding blocks & image attachments onto the latest user turn in-memory
+        if combined_grounding or turn_images:
             for idx in range(len(llm_messages) - 1, -1, -1):
                 if llm_messages[idx].get("role") == "user":
                     llm_messages[idx] = dict(llm_messages[idx])
-                    llm_messages[idx]["content"] = f"{llm_messages[idx].get('content', '')}\n\n{web_grounding_block}"
+                    if combined_grounding:
+                        llm_messages[idx]["content"] = f"{llm_messages[idx].get('content', '')}\n\n{combined_grounding}"
+                    if turn_images and _step == 0:
+                        llm_messages[idx]["images"] = turn_images
                     break
+
+        streamed_any_token = False
+
+        def _on_tok(tok: str) -> None:
+            nonlocal streamed_any_token
+            streamed_any_token = True
+            _emit({"type": "token", "text": tok})
+
+        _emit({"type": "status", "text": f"Generating with {prov} / {resolved_model}..."})
         try:
             llm_resp = call_provider_chat(
                 messages=llm_messages,
@@ -401,13 +507,13 @@ def run_agent_turn(
                 tool_defs=tool_defs,
                 provider=prov,
                 model=resolved_model,
+                on_token=_on_tok if on_event is not None else None,
             )
         except Exception as llm_exc:  # noqa: BLE001
-            # Clean informative message if an API key is missing or local daemon is stopped
             final_reply = (
                 f"> [!WARNING]\n"
                 f"> **Model Connection Notice (`{prov}` / `{resolved_model}`):** {llm_exc}\n\n"
-                f"Configure an API key in the **Model House** panel (Google Gemini, Claude, OpenAI) "
+                f"Configure an API key in **Settings** (Google Gemini, Claude, OpenAI) "
                 f"or select an installed local **Ollama** model (`http://127.0.0.1:11434`)."
             )
             append_transcript_step(
@@ -417,6 +523,8 @@ def run_agent_turn(
                 status="ERROR",
                 content=final_reply,
             )
+            if not streamed_any_token:
+                _emit({"type": "token", "text": final_reply})
             break
 
         thinking = llm_resp.get("thinking") or ""
@@ -433,6 +541,8 @@ def run_agent_turn(
                 content=content,
                 thinking=thinking,
             )
+            if on_event is not None and not streamed_any_token and content:
+                _emit({"type": "token", "text": content})
             break
 
         # Execute every tool call with PreToolUse & PostToolUse lifecycle hooks!
@@ -442,6 +552,7 @@ def run_agent_turn(
             tname = tc["name"]
             targs = tc.get("arguments") or {}
             tc_id = tc.get("id") or "call_1"
+            _emit({"type": "status", "text": f"Running tool: {tname}..."})
 
             pre_hook = run_lifecycle_hooks(
                 "PreToolUse",
@@ -497,6 +608,8 @@ def run_agent_turn(
 
         if paused_for_modal:
             final_reply = content or "Waiting for your selection in the interactive prompt."
+            if on_event is not None and not streamed_any_token:
+                _emit({"type": "token", "text": final_reply})
             break
     else:
         final_reply = final_reply or "Reached maximum tool-call steps for this turn; reply 'continue' to proceed."
@@ -506,8 +619,9 @@ def run_agent_turn(
         refreshed_meta["state"] = "idle"
         save_conversation_metadata(refreshed_meta)
 
-    return {
+    result = {
         "conversation_id": conversation_id,
+        "title": auto_title or refreshed_meta.get("title"),
         "provider": prov,
         "model": resolved_model,
         "thinking": final_thinking,
@@ -526,3 +640,5 @@ def run_agent_turn(
         },
         "sidecars": list_sidecars(ws_dir),
     }
+    _emit({"type": "done", "result": result})
+    return result

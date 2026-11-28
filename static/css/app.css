@@ -1054,13 +1054,151 @@ code {
   background: var(--emerald-soft);
 }
 
+/* Code block header bar with one-click Copy button */
+.code-block-wrap {
+  margin: 10px 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: #060910;
+}
+.code-block-wrap .code-block {
+  border: none;
+  border-radius: 0;
+  margin: 0;
+}
+.code-block-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 12px;
+  background: #0c1220;
+  border-bottom: 1px solid var(--border);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+.code-copy-btn {
+  background: var(--surface-elev);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  padding: 2px 9px;
+  font-size: 0.72rem;
+  font-family: var(--font-sans);
+  font-weight: 600;
+  cursor: pointer;
+}
+.code-copy-btn:hover { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+/* Streaming Stop Button, Message Actions & File/Image Attachment Chips */
+.btn-stop { background: var(--red); color: #fff; }
+.btn-stop:hover { background: #dc2626; }
+
+.composer-card.drop-active {
+  border-color: var(--cyan);
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.25);
+}
+.attach-chips-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.attach-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: var(--surface-elev);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  padding: 4px 9px;
+  font-size: 0.76rem;
+  color: var(--text-secondary);
+}
+.attach-thumb {
+  width: 22px;
+  height: 22px;
+  object-fit: cover;
+  border-radius: 4px;
+}
+.attach-rm {
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 0.8rem;
+}
+.attach-rm:hover { color: #fca5a5; }
+
+.msg-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  opacity: 0.72;
+  transition: opacity 0.14s ease;
+}
+.msg-row:hover .msg-actions { opacity: 1; }
+.msg-actions-user { justify-content: flex-end; }
+.msg-act-btn {
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--muted);
+  border-radius: 6px;
+  padding: 2px 8px;
+  font-size: 0.73rem;
+  cursor: pointer;
+}
+.msg-act-btn:hover { color: var(--text); background: var(--surface-elev); border-color: var(--border); }
+
+/* Security Audit Runner Severity Strip */
+.sev-strip {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 20px;
+}
+.sev-tile {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 14px 16px;
+}
+.sev-num { font-size: 1.45rem; font-weight: 800; font-family: var(--font-mono); }
+.sev-lbl { font-size: 0.74rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; margin-top: 2px; }
+.sev-crit { border-color: rgba(239, 68, 68, 0.45); }
+.sev-crit .sev-num { color: #fca5a5; }
+.sev-high { border-color: rgba(245, 158, 11, 0.45); }
+.sev-high .sev-num { color: #fcd34d; }
+.sev-med { border-color: rgba(56, 189, 248, 0.4); }
+.sev-med .sev-num { color: #7dd3fc; }
+.sev-ok { border-color: rgba(16, 185, 129, 0.45); }
+.sev-ok .sev-num { color: #6ee7b7; }
+
+/* Knowledge Base & Ollama Manager Dropzone */
+.dropzone-box {
+  border: 1.5px dashed var(--border-strong);
+  border-radius: var(--radius-md);
+  padding: 20px;
+  text-align: center;
+  background: var(--bg);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.dropzone-box:hover, .dropzone-box.dragover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
 /* Responsive */
 @media (max-width: 1024px) {
   .grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .guardrails-grid { grid-template-columns: 1fr; }
+  .sev-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (max-width: 780px) {
-  .grid-3, .grid-2, .portal-layout, .editor-shell, .starter-prompts { grid-template-columns: 1fr; }
+  .grid-3, .grid-2, .portal-layout, .editor-shell, .starter-prompts, .sev-strip { grid-template-columns: 1fr; }
   .portal-nav { position: static; flex-direction: row; overflow-x: auto; }
   .app-nav { padding: 0 12px; gap: 10px; }
   .page-shell { padding: 20px 16px 40px; }

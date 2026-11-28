@@ -69,9 +69,15 @@ async function openSkillDrawer(item) {
   document.getElementById("drawer-path").textContent = item.path || "(built-in)";
 
   const useLink = document.getElementById("drawer-use-link");
+  const auditLink = document.getElementById("drawer-audit-link");
   const editLink = document.getElementById("drawer-edit-link");
   useLink.style.display = item.kind === "skill" ? "inline-flex" : "none";
   useLink.href = `/?skill=${encodeURIComponent(item.name)}`;
+  if (auditLink) {
+    const canAudit = item.kind === "skill" && SECURITY_SKILL_SLUGS.has(item.name);
+    auditLink.style.display = canAudit ? "inline-flex" : "none";
+    auditLink.href = `/audits?skill=${encodeURIComponent(item.name)}`;
+  }
   editLink.style.display = item.path ? "inline-flex" : "none";
   editLink.href = `/workspace?file=${encodeURIComponent(item.path || "")}`;
 

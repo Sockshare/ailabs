@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Knowledge Base — AiLabs</title>
+  <link rel="stylesheet" href="/static/css/app.css" />
+</head>
+<body>
+  <div id="app-nav-root"></div>
+
+  <main class="page-shell">
+    <div class="page-header">
+      <div>
+        <h1 class="page-title">Local RAG Knowledge Base</h1>
+        <p class="page-subtitle">Index local documentation, notes, or source folders using Ollama <code>nomic-embed-text:latest</code> (with offline lexical fallback). Toggle <strong>📚 Docs: On</strong> on the Prompting page to ground answers in your private documents.</p>
+      </div>
+      <div class="row">
+        <span id="kb-stats-pill" class="tag tag-slate">0 docs · 0 chunks</span>
+        <a href="/" class="btn btn-primary btn-sm">Use in Prompting →</a>
+      </div>
+    </div>
+
+    <div class="grid-2" style="align-items:start;">
+      <!-- Left: Add Documents or Index Local Folder -->
+      <div style="display:flex;flex-direction:column;gap:20px;">
+        <div class="card">
+          <h2 class="card-title">Upload or Paste Document</h2>
+          <div id="kb-dropzone" class="dropzone-box" style="margin:12px 0;">
+            <strong style="font-size:0.86rem;">Drop .md, .txt, .py, .json, or .log files here</strong>
+            <div class="muted-sm" style="margin-top:4px;">or click to browse files from your machine</div>
+            <input id="kb-file-input" type="file" multiple style="display:none;" accept=".md,.txt,.py,.js,.ts,.json,.yaml,.yml,.html,.css,.sql,.csv,.log,.sh" />
+          </div>
+
+          <div class="field">
+            <label class="field-label" for="kb-doc-name">Or Paste a Note / Runbook</label>
+            <input id="kb-doc-name" type="text" class="input" placeholder="e.g. architecture-notes.md" />
+          </div>
+          <div class="field">
+            <textarea id="kb-doc-content" class="textarea" rows="5" placeholder="Paste documentation, runbooks, or specs to index..."></textarea>
+          </div>
+          <div class="row">
+            <button id="btn-kb-add-note" type="button" class="btn btn-primary btn-sm">Index Document</button>
+            <span id="kb-add-status" class="muted-sm"></span>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2 class="card-title">Index a Local Folder</h2>
+          <p class="muted-sm" style="margin-bottom:12px;">Recursively indexes up to 25 Markdown, text, and source code files locally.</p>
+          <div class="row">
+            <input id="kb-folder-path" type="text" class="input" placeholder="/path/to/docs/folder" />
+            <button id="btn-kb-index-folder" type="button" class="btn btn-secondary btn-sm">Index Folder</button>
+          </div>
+          <div id="kb-folder-status" class="muted-sm" style="margin-top:8px;"></div>
+        </div>
+      </div>
+
+      <!-- Right: Indexed Documents & Semantic Retrieval Test -->
+      <div style="display:flex;flex-direction:column;gap:20px;">
+        <div class="card">
+          <div class="row-between" style="margin-bottom:12px;">
+            <h2 class="card-title" style="margin:0;">Indexed Documents</h2>
+            <button id="btn-kb-refresh" type="button" class="btn btn-ghost btn-xs">Refresh</button>
+          </div>
+          <div id="kb-docs-list"></div>
+        </div>
+
+        <div class="card">
+          <h2 class="card-title">Test Semantic Search</h2>
+          <p class="muted-sm" style="margin-bottom:12px;">Preview the exact chunks that will be injected when <strong>📚 Docs: On</strong> is active in Prompting.</p>
+          <div class="row" style="margin-bottom:14px;">
+            <input id="kb-search-query" type="text" class="input" placeholder="Ask a question across your indexed documents..." />
+            <button id="btn-kb-search" type="button" class="btn btn-primary btn-sm">Search</button>
+          </div>
+          <div id="kb-search-results" class="muted-sm">Enter a query above to test retrieval.</div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script src="/static/js/common.js"></script>
+  <script src="/static/js/knowledge.js"></script>
+</body>
+</html>
