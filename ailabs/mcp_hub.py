@@ -180,3 +180,165 @@ def read_mcp_server_resource(mcp_servers: Dict[str, Dict[str, Any]], server_name
         resps = _rpc_stdio_exchange(cfg, [{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}, req])
         return next((r for r in resps if r.get("id") == 21), {})
     return {"contents": []}
+
+
+# ============================================================================
+# LIVE MCP SERVER MANAGER & INTERACTIVE TOOL INSPECTOR / TESTER
+# ============================================================================
+
+def _workspace_mcp_file(workspace_dir: str | Path) -> Path:
+    return Path(workspace_dir).resolve() / ".ailabs" / "mcp_config.json"
+
+
+def save_workspace_mcp_server(
+    workspace_dir: str | Path,
+    server_name: str,
+    server_config: Dict[str, Any],
+) -> Dict[str, Any]:
+    import re
+
+    clean_name = re.sub(r"[^a-zA-Z0-9_-]+", "-", (server_name or "").strip()).strip("-")
+    if not clean_name:
+        raise ValueError("Server name is required.")
+    if not server_config.get("command") and not server_config.get("url"):
+        raise ValueError("MCP server requires either a stdio `command` or an HTTP `url`.")
+
+    cfg_path = _workspace_mcp_file(workspace_dir)
+    cfg_path.parent.mkdir(parents=True, exist_ok=True)
+    data: Dict[str, Any] = {"mcpServers": {}}
+    if cfg_path.is_file():
+        try:
+            loaded = json.loads(cfg_path.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                data = loaded
+                data.setdefault("mcpServers", {})
+        except Exception:
+            data = {"mcpServers": {}}
+
+    clean_entry: Dict[str, Any] = {}
+    if server_config.get("command"):
+        clean_entry["command"] = str(server_config["command"]).strip()
+        args = server_config.get("args") or []
+        if isinstance(args, str):
+            import shlex
+            args = shlex.split(args)
+        clean_entry["args"] = [str(a) for a in args]
+    if server_config.get("url"):
+        clean_entry["url"] = str(server_config["url"]).strip()
+    if server_config.get("cwd"):
+        clean_entry["cwd"] = str(server_config["cwd"]).strip()
+    if isinstance(server_config.get("env"), dict) and server_config["env"]:
+        clean_entry["env"] = {str(k): str(v) for k, v in server_config["env"].items()}
+    clean_entry["loading"] = str(server_config.get("loading") or "lazy").lower()
+
+    data["mcpServers"][clean_name] = clean_entry
+    cfg_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    return {"ok": True, "server_name": clean_name, "config": clean_entry, "path": str(cfg_path)}
+
+
+def delete_workspace_mcp_server(workspace_dir: str | Path, server_name: str) -> Dict[str, Any]:
+    cfg_path = _workspace_mcp_file(workspace_dir)
+    if not cfg_path.is_file():
+        return {"deleted": False, "server_name": server_name}
+    try:
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+    except Exception:
+        return {"deleted": False, "server_name": server_name}
+    srvs = data.get("mcpServers") or {}
+    removed = server_name in srvs
+    if removed:
+        del srvs[server_name]
+        data["mcpServers"] = srvs
+        cfg_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    return {"deleted": removed, "server_name": server_name}
+
+
+def inspect_mcp_server_live(server_name: str, srv_cfg: Dict[str, Any]) -> Dict[str, Any]:
+    """Ping a configured MCP server live, run `initialize` + `tools/list` + `resources/list`, and return full schemas."""
+    import time
+
+    t0 = time.monotonic()
+    tools_found: List[Dict[str, Any]] = []
+    resources_found: List[Dict[str, Any]] = []
+    server_info: Dict[str, Any] = {}
+    err_msg = ""
+
+    try:
+        if srv_cfg.get("url"):
+            init_r = _rpc_http_call(srv_cfg["url"], {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
+            server_info = (init_r.get("result") or {}).get("serverInfo") or {}
+            tl_r = _rpc_http_call(srv_cfg["url"], {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}})
+            tools_found = (tl_r.get("result") or {}).get("tools") or []
+            try:
+                rl_r = _rpc_http_call(srv_cfg["url"], {"jsonrpc": "2.0", "id": 3, "method": "resources/list", "params": {}})
+                resources_found = (rl_r.get("result") or {}).get("resources") or []
+            except Exception:
+                pass
+        elif srv_cfg.get("command"):
+            resps = _rpc_stdio_exchange(
+                srv_cfg,
+                [
+                    {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}},
+                    {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}},
+                    {"jsonrpc": "2.0", "id": 3, "method": "resources/list", "params": {}},
+                ],
+            )
+            if not resps:
+                err_msg = "MCP server returned no JSON-RPC responses on stdout."
+            for r in resps:
+                if r.get("id") == 1:
+                    server_info = (r.get("result") or {}).get("serverInfo") or {}
+                elif r.get("id") == 2:
+                    tools_found = (r.get("result") or {}).get("tools") or []
+                elif r.get("id") == 3:
+                    resources_found = (r.get("result") or {}).get("resources") or []
+        else:
+            err_msg = "Server has neither `command` nor `url` configured."
+    except Exception as exc:  # noqa: BLE001
+        err_msg = str(exc)
+
+    elapsed_ms = int((time.monotonic() - t0) * 1000)
+    online = (not err_msg) and (len(tools_found) > 0 or bool(server_info))
+    return {
+        "ok": online,
+        "online": online,
+        "server_name": server_name,
+        "server_info": server_info,
+        "latency_ms": elapsed_ms,
+        "tools_count": len(tools_found),
+        "tools": tools_found,
+        "resources": resources_found,
+        "error": err_msg,
+    }
+
+
+def invoke_mcp_tool_live(
+    mcp_servers: Dict[str, Dict[str, Any]],
+    server_name: str,
+    tool_name: str,
+    arguments: Dict[str, Any],
+) -> Dict[str, Any]:
+    """Execute an MCP `tools/call` live and return timing + formatted JSON response."""
+    import time
+
+    t0 = time.monotonic()
+    try:
+        raw = call_mcp_server_tool(mcp_servers, server_name, tool_name, arguments or {})
+        elapsed_ms = int((time.monotonic() - t0) * 1000)
+        has_err = bool(raw.get("error"))
+        return {
+            "ok": not has_err,
+            "server_name": server_name,
+            "tool_name": tool_name,
+            "elapsed_ms": elapsed_ms,
+            "response": raw,
+        }
+    except Exception as exc:  # noqa: BLE001
+        return {
+            "ok": False,
+            "server_name": server_name,
+            "tool_name": tool_name,
+            "elapsed_ms": int((time.monotonic() - t0) * 1000),
+            "error": str(exc),
+        }
+

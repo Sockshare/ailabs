@@ -229,21 +229,44 @@ function renderAttachmentChips() {
   });
 }
 
+const BINARY_DOC_RE = /\.(pdf|docx|xlsx|zip)$/i;
+
+async function readFileAsDataUrl(file) {
+  return new Promise((resolve) => {
+    const fr = new FileReader();
+    fr.onload = () => resolve(String(fr.result || ""));
+    fr.readAsDataURL(file);
+  });
+}
+
 async function ingestFiles(fileList) {
   for (const file of Array.from(fileList || []).slice(0, 6)) {
     const mime = file.type || "text/plain";
     if (mime.startsWith("image/")) {
-      const dataUrl = await new Promise((resolve) => {
-        const fr = new FileReader();
-        fr.onload = () => resolve(String(fr.result || ""));
-        fr.readAsDataURL(file);
-      });
+      const dataUrl = await readFileAsDataUrl(file);
       pendingAttachments.push({
         name: file.name,
         mime_type: mime,
         data_base64: dataUrl,
         preview_url: dataUrl
       });
+    } else if (BINARY_DOC_RE.test(file.name)) {
+      const dataUrl = await readFileAsDataUrl(file);
+      const resp = await fetch("/api/files/extract", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ filename: file.name, base64: dataUrl })
+      });
+      const data = await resp.json();
+      if (resp.ok && data.text) {
+        pendingAttachments.push({
+          name: `${file.name} (${data.format} · ${data.chars} chars)`,
+          mime_type: "text/plain",
+          content_text: data.text.slice(0, 24000)
+        });
+      } else {
+        window.alert(`Could not extract "${file.name}": ${data.error || "parse error"}`);
+      }
     } else {
       const text = await file.text();
       pendingAttachments.push({

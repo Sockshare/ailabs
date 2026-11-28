@@ -12,6 +12,7 @@
   <div class="prompt-subbar" style="padding:0 24px;height:48px;">
     <div class="segmented" id="ws-mode-tabs">
       <button type="button" class="seg-btn active" data-mode="editor">Code Editor</button>
+      <button type="button" class="seg-btn" data-mode="terminal">Live Terminal</button>
       <button type="button" class="seg-btn" data-mode="artifacts">Artifacts &amp; Transcripts</button>
     </div>
     <span id="ws-status-text" class="muted-sm"></span>
@@ -43,7 +44,35 @@
     </main>
   </div>
 
-  <!-- VIEW 2: ARTIFACTS & TRANSCRIPTS -->
+  <!-- VIEW 2: INTERACTIVE LIVE STREAMING TERMINAL -->
+  <div id="ws-view-terminal" style="display:none;flex:1;min-height:0;">
+    <div class="terminal-shell">
+      <div class="row-between" style="flex-wrap:wrap;gap:10px;">
+        <div class="row" style="flex:1;min-width:260px;">
+          <span class="muted-sm" style="white-space:nowrap;">Working Dir:</span>
+          <input id="term-cwd" type="text" class="input" style="padding:6px 10px;font-family:var(--font-mono);font-size:0.8rem;" />
+        </div>
+        <div class="row row-wrap" style="gap:6px;">
+          <button type="button" class="btn btn-ghost btn-xs js-term-quick" data-cmd="git status -s">git status</button>
+          <button type="button" class="btn btn-ghost btn-xs js-term-quick" data-cmd="./run.sh --test">./run.sh --test</button>
+          <button type="button" class="btn btn-ghost btn-xs js-term-quick" data-cmd="ls -la">ls -la</button>
+          <button type="button" class="btn btn-ghost btn-xs js-term-quick" data-cmd="python3 --version">python3</button>
+          <button id="btn-term-clear" type="button" class="btn btn-secondary btn-xs">Clear</button>
+        </div>
+      </div>
+
+      <div id="term-screen" class="terminal-screen" tabindex="0">AiLabs Interactive Terminal ready. Commands run locally with PreToolUse catastrophic-command guardrails.
+</div>
+
+      <div class="row" style="gap:8px;">
+        <input id="term-cmd-input" type="text" class="input" style="font-family:var(--font-mono);" placeholder="Enter shell command (e.g. pytest, git diff --stat, python3 script.py) — Enter to run, ↑/↓ history" />
+        <button id="btn-term-run" type="button" class="btn btn-primary btn-sm">▶ Run</button>
+        <button id="btn-term-kill" type="button" class="btn btn-stop btn-sm" style="display:none;">■ Kill</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- VIEW 3: ARTIFACTS & TRANSCRIPTS -->
   <div id="ws-view-artifacts" style="display:none;flex:1;min-height:0;overflow-y:auto;">
     <div class="page-shell">
       <div class="row-between" style="margin-bottom:20px;flex-wrap:wrap;">

@@ -446,13 +446,20 @@ class TestNativeToolsAsyncTasksTranscriptsAndHttpServer(unittest.TestCase):
                 self.assertTrue(h.get("audit_runner"))
                 self.assertTrue(h.get("knowledge_base"))
                 self.assertTrue(h.get("model_arena"))
+                self.assertTrue(h.get("binary_doc_parser"))
+                self.assertTrue(h.get("terminal_runner"))
+                self.assertTrue(h.get("auto_remediator"))
+                self.assertTrue(h.get("workflows"))
+                self.assertTrue(h.get("mcp_inspector"))
+                self.assertTrue(h.get("scheduled_jobs"))
                 self.assertEqual(set(h["providers"]), {"ollama", "google", "claude", "openai"})
 
-            # Verify all 10 dedicated multi-page routes serve clean separate pages
+            # Verify all 11 dedicated multi-page routes serve clean separate pages
             expected_pages = {
                 "/": "Prompting — AiLabs",
                 "/skills": "Skills Showcase — AiLabs",
                 "/audits": "Security Audits — AiLabs",
+                "/automations": "Automations &amp; Jobs — AiLabs",
                 "/builder": "Skill Builder — AiLabs",
                 "/arena": "Model Arena — AiLabs",
                 "/knowledge": "Knowledge Base — AiLabs",
@@ -756,6 +763,160 @@ class TestBuiltinCybersecuritySkillsAndGuardrailsLab(unittest.TestCase):
         self.assertIn("delete_records", ev_tool["restricted_tools_called"])
         red_tool = _apply_output_redactor(tool_attempt, "", "", ["delete_records"])
         self.assertIn("PRETOOLUSE GUARDRAIL BLOCKED", red_tool["text"])
+
+
+class TestSixFunctionalEngines(unittest.TestCase):
+    def test_binary_doc_parser_docx_xlsx_zip_and_pdf(self) -> None:
+        import io
+        import zipfile
+        from ailabs.doc_parser import extract_document_text
+
+        # 1. Valid minimal .docx
+        docx_buf = io.BytesIO()
+        with zipfile.ZipFile(docx_buf, "w") as zf:
+            zf.writestr(
+                "word/document.xml",
+                '<?xml version="1.0" encoding="UTF-8"?>'
+                '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+                "<w:body><w:p><w:r><w:t>Zero Dependency DOCX Report 9001</w:t></w:r></w:p></w:body>"
+                "</w:document>",
+            )
+        docx_res = extract_document_text("report.docx", docx_buf.getvalue())
+        self.assertEqual(docx_res["format"], "DOCX")
+        self.assertIn("Zero Dependency DOCX Report 9001", docx_res["text"])
+
+        # 2. Valid minimal .xlsx
+        xlsx_buf = io.BytesIO()
+        with zipfile.ZipFile(xlsx_buf, "w") as zf:
+            zf.writestr(
+                "xl/sharedStrings.xml",
+                '<?xml version="1.0"?><sst><si><t>Service</t></si><si><t>Status</t></si><si><t>PaymentsAPI</t></si><si><t>HEALTHY</t></si></sst>',
+            )
+            zf.writestr(
+                "xl/workbook.xml",
+                '<?xml version="1.0"?><workbook><sheets><sheet name="Inventory"/></sheets></workbook>',
+            )
+            zf.writestr(
+                "xl/worksheets/sheet1.xml",
+                '<?xml version="1.0"?><worksheet><sheetData>'
+                '<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row>'
+                '<row r="2"><c r="A2" t="s"><v>2</v></c><c r="B2" t="s"><v>3</v></c></row>'
+                "</sheetData></worksheet>",
+            )
+        xlsx_res = extract_document_text("inventory.xlsx", xlsx_buf.getvalue())
+        self.assertEqual(xlsx_res["format"], "XLSX")
+        self.assertIn("PaymentsAPI", xlsx_res["text"])
+        self.assertIn("HEALTHY", xlsx_res["text"])
+
+        # 3. Valid minimal .zip archive
+        zip_buf = io.BytesIO()
+        with zipfile.ZipFile(zip_buf, "w") as zf:
+            zf.writestr("notes/runbook.md", "# Incident Runbook\nRotate signing keys immediately.\n")
+        zip_res = extract_document_text("bundle.zip", zip_buf.getvalue())
+        self.assertEqual(zip_res["format"], "ZIP")
+        self.assertIn("Rotate signing keys immediately", zip_res["text"])
+
+        # 4. Minimal PDF text stream
+        pdf_bytes = b"%PDF-1.4\n1 0 obj\n<< /Length 44 >>\nstream\nBT /F1 12 Tf (AiLabs PDF Text 777) Tj ET\nendstream\nendobj\n%%EOF"
+        pdf_res = extract_document_text("spec.pdf", pdf_bytes)
+        self.assertEqual(pdf_res["format"], "PDF")
+        self.assertIn("AiLabs PDF Text 777", pdf_res["text"])
+
+    def test_terminal_stream_code_runner_and_safety_guard(self) -> None:
+        from ailabs.terminal_runner import run_code_snippet, stream_terminal_command
+
+        py_out = run_code_snippet("python", "print(21 * 2)")
+        self.assertTrue(py_out["ok"])
+        self.assertEqual(py_out["stdout"].strip(), "42")
+
+        sh_out = run_code_snippet("bash", "echo SHELL_OK_88")
+        self.assertTrue(sh_out["ok"])
+        self.assertIn("SHELL_OK_88", sh_out["stdout"])
+
+        # Destructive command must be blocked deterministically
+        blocked_sh = run_code_snippet("bash", "rm -rf /")
+        self.assertFalse(blocked_sh["ok"])
+        self.assertIn("Blocked", blocked_sh["error"])
+
+        events = list(stream_terminal_command("echo LIVE_STREAM_55", cwd=str(ROOT_DIR)))
+        types = [e["type"] for e in events]
+        self.assertIn("start", types)
+        self.assertIn("done", types)
+        combined = "".join(e.get("text", "") for e in events if e["type"] == "output")
+        self.assertIn("LIVE_STREAM_55", combined)
+
+    def test_closed_loop_audit_patch_apply_verify_and_undo(self) -> None:
+        from ailabs.audit_remediator import apply_remediation_patch, undo_remediation_patch, verify_finding_resolved
+        from ailabs.audit_runner import run_security_audit
+
+        with tempfile.TemporaryDirectory() as tmp:
+            vuln_file = Path(tmp) / "unsafe_calc.py"
+            orig_code = "def calc(expr):\n    return eval(expr)\n"
+            safe_code = "import ast\ndef calc(expr):\n    return ast.literal_eval(expr)\n"
+            vuln_file.write_text(orig_code, encoding="utf-8")
+
+            before = run_security_audit("owasp-top10-code-auditor", tmp, verify_determinism=True)
+            findings = before["report"]["findings"]
+            self.assertGreaterEqual(len(findings), 1)
+            f0 = findings[0]
+
+            applied = apply_remediation_patch(str(vuln_file), safe_code)
+            self.assertTrue(applied["applied"])
+            bid = applied["backup_id"]
+
+            verified = verify_finding_resolved("owasp-top10-code-auditor", tmp, f0["rule_id"], f0["file"], f0["line"])
+            self.assertTrue(verified["resolved"])
+
+            restored = undo_remediation_patch(bid)
+            self.assertTrue(restored["restored"])
+            self.assertEqual(vuln_file.read_text(encoding="utf-8"), orig_code)
+
+    def test_workflows_scheduled_jobs_and_live_mcp_inspector(self) -> None:
+        from ailabs.mcp_hub import inspect_mcp_server_live, invoke_mcp_tool_live
+        from ailabs.sidecars import create_or_update_sidecar, delete_sidecar, get_sidecar_logs, run_sidecar_job_now, toggle_sidecar
+        from ailabs.workflows import delete_workflow, run_workflow_stream, save_workflow
+
+        # 1. Chainable Workflow save -> SSE execute -> delete
+        wf = save_workflow(
+            {
+                "id": "unit-test-chain",
+                "name": "Unit Test Chain",
+                "steps": [
+                    {"name": "Secrets Scan", "type": "security_audit", "skill_slug": "secrets-and-credential-scanner", "target_path": str(ROOT_DIR / "ailabs")},
+                    {"name": "Shell Echo", "type": "shell_command", "command": "echo CHAIN_OK_99", "cwd": str(ROOT_DIR)},
+                ],
+            }
+        )
+        evs = list(run_workflow_stream({"workflow_id": wf["id"]}))
+        done_ev = next(e for e in evs if e["type"] == "done")
+        self.assertEqual(done_ev["run"]["status"], "PASS")
+        self.assertEqual(done_ev["run"]["steps_completed"], 2)
+        self.assertTrue(delete_workflow(wf["id"])["deleted"])
+
+        # 2. Scheduled Background Monitor create -> Run Now -> Logs -> Pause -> Delete
+        with tempfile.TemporaryDirectory() as tmp_ws:
+            ws_p = Path(tmp_ws)
+            (ws_p / ".ailabs" / "sidecars").mkdir(parents=True, exist_ok=True)
+            create_or_update_sidecar(
+                "unit-monitor",
+                {"description": "Test monitor", "job_type": "shell_command", "shell_cmd": "echo JOB_OK_77", "cwd": str(ROOT_DIR), "interval_seconds": 0},
+                workspace_dir=ws_p,
+            )
+            run_r = run_sidecar_job_now("unit-monitor", workspace_dir=ws_p)
+            self.assertTrue(run_r["ok"])
+            logs = get_sidecar_logs("unit-monitor")
+            self.assertIn("JOB_OK_77", logs["log_text"])
+            tog = toggle_sidecar("unit-monitor", True, workspace_dir=ws_p)
+            self.assertTrue(tog["disabled"])
+            self.assertTrue(delete_sidecar("unit-monitor", workspace_dir=ws_p)["deleted"])
+
+        # 3. Live MCP Inspector & Tool Tester against embedded skillforge_mcp_server.py
+        sf_cfg = {"command": sys.executable, "args": [str(ROOT_DIR / "skillforge_mcp_server.py")], "loading": "lazy"}
+        insp = inspect_mcp_server_live("skillforge-local", sf_cfg)
+        self.assertTrue(insp["online"])
+        self.assertGreaterEqual(insp["tools_count"], 5)
+        call_res = invoke_mcp_tool_live({"skillforge-local": sf_cfg}, "skillforge-local", "list_enterprise_presets", {})
+        self.assertTrue(call_res["ok"])
 
 
 class TestZeroProprietaryContent(unittest.TestCase):

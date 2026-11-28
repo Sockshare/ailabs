@@ -12,8 +12,8 @@
   <main class="page-shell">
     <div class="page-header">
       <div>
-        <h1 class="page-title">Security Audit Runner</h1>
-        <p class="page-subtitle">Run any of the 31 built-in deterministic cybersecurity skills against a local folder with canonical SHA-256 verification and exportable reports.</p>
+        <h1 class="page-title">Security Audit Runner &amp; Auto-Remediation</h1>
+        <p class="page-subtitle">Run any of the 31 built-in deterministic cybersecurity skills with SHA-256 verification, generate surgical AI patches with diff preview, apply/undo cleanly, and re-scan to prove resolution.</p>
       </div>
       <div class="row" id="audit-export-actions" style="display:none;">
         <button id="btn-dl-md" type="button" class="btn btn-secondary btn-sm">Download .md</button>
@@ -59,7 +59,7 @@
         <div style="overflow-x:auto;">
           <table class="data-table">
             <thead>
-              <tr><th>Severity</th><th>Rule</th><th>File &amp; Line</th><th>Finding</th><th>Remediation</th></tr>
+              <tr><th>Severity</th><th>Rule</th><th>File &amp; Line</th><th>Finding</th><th>Remediation</th><th>Action</th></tr>
             </thead>
             <tbody id="audit-findings-tbody"></tbody>
           </table>
@@ -73,6 +73,49 @@
       <div id="audit-history-list" class="muted-sm">No runs recorded yet.</div>
     </div>
   </main>
+
+  <!-- Slide-over AI Remediation Studio Drawer (Closed-Loop Fix -> Diff -> Apply/Undo -> Re-Scan) -->
+  <div id="remed-drawer-backdrop" class="drawer-backdrop" role="dialog" aria-modal="true">
+    <aside class="drawer-panel" style="width:min(760px, 95vw);">
+      <div class="drawer-header">
+        <div>
+          <h2 id="remed-title" style="font-size:1.05rem;font-weight:700;">AI Remediation Studio</h2>
+          <div id="remed-meta" class="muted-sm" style="margin-top:4px;font-family:var(--font-mono);"></div>
+        </div>
+        <button id="btn-close-remed" type="button" class="btn btn-ghost btn-xs">✕ Close</button>
+      </div>
+      <div class="drawer-body" style="display:flex;flex-direction:column;gap:14px;">
+        <div id="remed-finding-box" class="card" style="padding:14px;background:var(--bg);"></div>
+
+        <div class="row row-wrap" style="gap:8px;">
+          <select id="remed-provider" class="select select-inline" style="min-width:140px;">
+            <option value="ollama">Ollama (Local)</option>
+            <option value="google">Google Gemini</option>
+            <option value="claude">Claude API</option>
+            <option value="openai">OpenAI API</option>
+          </select>
+          <select id="remed-model" class="select select-inline" style="min-width:170px;"></select>
+          <button id="btn-remed-generate" type="button" class="btn btn-primary btn-sm">✨ Generate AI Patch</button>
+        </div>
+
+        <div id="remed-status" class="muted-sm"></div>
+
+        <div id="remed-patch-area" style="display:none;flex-direction:column;gap:12px;">
+          <div id="remed-explanation" style="font-size:0.86rem;color:var(--text);"></div>
+          <div>
+            <div class="field-label" style="margin-bottom:6px;">Unified Diff Preview</div>
+            <pre id="remed-diff-box" class="diff-pre"></pre>
+          </div>
+          <div class="row row-wrap" style="gap:8px;">
+            <button id="btn-remed-apply" type="button" class="btn btn-primary btn-sm">Apply Patch to File</button>
+            <button id="btn-remed-undo" type="button" class="btn btn-secondary btn-sm" style="display:none;">↩ Undo Patch</button>
+            <button id="btn-remed-verify" type="button" class="btn btn-secondary btn-sm" style="display:none;">✓ Re-Scan &amp; Verify Fix</button>
+          </div>
+          <div id="remed-verify-banner" style="display:none;padding:12px 14px;border-radius:8px;font-size:0.85rem;font-weight:600;"></div>
+        </div>
+      </div>
+    </aside>
+  </div>
 
   <script src="/static/js/common.js"></script>
   <script src="/static/js/audits.js"></script>

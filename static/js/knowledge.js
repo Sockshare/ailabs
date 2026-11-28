@@ -36,23 +36,48 @@ async function loadKb() {
   });
 }
 
+const KB_BINARY_RE = /\.(pdf|docx|xlsx|zip)$/i;
+
 async function uploadKbFiles(fileList) {
   const st = document.getElementById("kb-add-status");
   const files = Array.from(fileList || []);
   if (!files.length) return;
-  st.textContent = `Indexing ${files.length} file(s)...`;
+  st.textContent = `Parsing & indexing ${files.length} file(s)...`;
   st.style.color = "#38bdf8";
 
+  let okCount = 0;
+  let lastErr = "";
   for (const f of files) {
-    const text = await f.text();
-    await fetch("/api/knowledge/add", {
+    let payload;
+    if (KB_BINARY_RE.test(f.name)) {
+      const dataUrl = await new Promise((resolve) => {
+        const fr = new FileReader();
+        fr.onload = () => resolve(String(fr.result || ""));
+        fr.readAsDataURL(f);
+      });
+      payload = { name: f.name, base64: dataUrl };
+    } else {
+      payload = { name: f.name, content: await f.text() };
+    }
+    const resp = await fetch("/api/knowledge/add", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: f.name, content: text })
+      body: JSON.stringify(payload)
     });
+    const d = await resp.json();
+    if (resp.ok) {
+      okCount += 1;
+    } else {
+      lastErr = d.error || `Failed to parse ${f.name}`;
+    }
   }
-  st.textContent = `Indexed ${files.length} file(s).`;
-  st.style.color = "#6ee7b7";
+  if (lastErr && okCount === 0) {
+    st.textContent = lastErr;
+    st.style.color = "#fca5a5";
+  } else {
+    st.textContent = `Indexed ${okCount}/${files.length} file(s)${lastErr ? ` (warning: ${lastErr})` : ""}.`;
+    st.style.color = "#6ee7b7";
+  }
   await loadKb();
 }
 

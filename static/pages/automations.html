@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Automations &amp; Jobs — AiLabs</title>
+  <link rel="stylesheet" href="/static/css/app.css" />
+</head>
+<body>
+  <div id="app-nav-root"></div>
+
+  <main class="page-shell">
+    <div class="page-header">
+      <div>
+        <h1 class="page-title">Automations &amp; Background Monitors</h1>
+        <p class="page-subtitle">Chain deterministic security audits, shell tests, RAG lookups, and LLM analysis into reusable pipelines — or schedule recurring background jobs with live logs.</p>
+      </div>
+      <div class="segmented" id="auto-mode-tabs">
+        <button type="button" class="seg-btn active" data-amode="workflows">Workflow Pipelines</button>
+        <button type="button" class="seg-btn" data-amode="jobs">Scheduled Jobs &amp; Monitors</button>
+      </div>
+    </div>
+
+    <!-- ================================================================
+         TAB 1: CHAINABLE MULTI-STEP WORKFLOW PIPELINES (#6)
+         ================================================================ -->
+    <section id="auto-view-workflows">
+      <div class="grid-2" style="align-items:start;">
+        <!-- Left: Pipeline Selector & Editable Step Builder -->
+        <div class="card">
+          <div class="row-between" style="margin-bottom:14px;flex-wrap:wrap;">
+            <h2 class="card-title" style="margin:0;">Pipeline Builder</h2>
+            <div class="row" style="gap:6px;">
+              <select id="wf-select" class="select select-inline" style="min-width:220px;"></select>
+              <button id="btn-wf-new" type="button" class="btn btn-ghost btn-xs">+ New</button>
+            </div>
+          </div>
+
+          <div class="field">
+            <label class="field-label" for="wf-name">Pipeline Name</label>
+            <input id="wf-name" type="text" class="input" placeholder="e.g. Pre-Release Security + Test Gate" />
+          </div>
+          <div class="field">
+            <label class="field-label" for="wf-desc">Description</label>
+            <input id="wf-desc" type="text" class="input" placeholder="What this multi-step chain automates..." />
+          </div>
+
+          <div class="row-between" style="margin:14px 0 8px;">
+            <span class="field-label" style="margin:0;">Pipeline Steps (<code>{{prev_output}}</code> &amp; <code>{{all_outputs}}</code> supported)</span>
+            <button id="btn-wf-add-step" type="button" class="btn btn-secondary btn-xs">+ Add Step</button>
+          </div>
+          <div id="wf-steps-editor" style="display:flex;flex-direction:column;gap:10px;margin-bottom:14px;"></div>
+
+          <div class="row row-wrap" style="gap:8px;">
+            <button id="btn-wf-run" type="button" class="btn btn-primary btn-sm">▶ Run Pipeline Live</button>
+            <button id="btn-wf-save" type="button" class="btn btn-secondary btn-sm">Save Pipeline</button>
+            <button id="btn-wf-delete" type="button" class="btn btn-danger-ghost btn-xs" style="display:none;">Delete</button>
+            <span id="wf-save-msg" class="muted-sm"></span>
+          </div>
+        </div>
+
+        <!-- Right: Live Streaming Step Execution & Run History -->
+        <div style="display:flex;flex-direction:column;gap:20px;">
+          <div class="card">
+            <div class="row-between" style="margin-bottom:10px;">
+              <h2 class="card-title" style="margin:0;">Live Execution Output</h2>
+              <button id="btn-wf-dl-md" type="button" class="btn btn-secondary btn-xs" style="display:none;">Download .md Report</button>
+            </div>
+            <div id="wf-run-status" class="muted-sm" style="margin-bottom:12px;">Select a pipeline on the left and click Run Pipeline Live.</div>
+            <div id="wf-live-steps"></div>
+          </div>
+
+          <div class="card">
+            <h2 class="card-title">Recent Pipeline Runs</h2>
+            <div id="wf-history-box" class="muted-sm">No pipeline runs recorded yet.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================
+         TAB 2: SCHEDULED JOBS & BACKGROUND MONITORS (#8)
+         ================================================================ -->
+    <section id="auto-view-jobs" style="display:none;">
+      <div class="grid-2" style="align-items:start;">
+        <!-- Left: Create / Schedule Monitor -->
+        <div class="card">
+          <h2 class="card-title">Create Background Job / Monitor</h2>
+          <p class="muted-sm" style="margin-bottom:14px;">Schedule recurring security scans, shell checks, or full workflow pipelines — or trigger them on demand.</p>
+
+          <div class="field">
+            <label class="field-label" for="job-id">Job ID (slug)</label>
+            <input id="job-id" type="text" class="input" placeholder="e.g. hourly-secrets-monitor" />
+          </div>
+          <div class="field">
+            <label class="field-label" for="job-desc">Description</label>
+            <input id="job-desc" type="text" class="input" placeholder="e.g. Scan ailabs/ for leaked credentials every hour" />
+          </div>
+          <div class="grid-2" style="gap:10px;">
+            <div class="field">
+              <label class="field-label" for="job-type">Job Type</label>
+              <select id="job-type" class="select">
+                <option value="security_audit">Deterministic Security Audit</option>
+                <option value="shell_command">Shell Command / Test Check</option>
+                <option value="workflow">Saved Workflow Pipeline</option>
+              </select>
+            </div>
+            <div class="field">
+              <label class="field-label" for="job-interval">Schedule Interval</label>
+              <select id="job-interval" class="select">
+                <option value="0">Manual Only (Run Now)</option>
+                <option value="60">Every 1 Minute</option>
+                <option value="300">Every 5 Minutes</option>
+                <option value="900">Every 15 Minutes</option>
+                <option value="3600">Every 1 Hour</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Conditional Job Type Config Fields -->
+          <div id="job-cfg-audit">
+            <div class="field">
+              <label class="field-label" for="job-skill">Security Audit Skill</label>
+              <select id="job-skill" class="select"></select>
+            </div>
+            <div class="field">
+              <label class="field-label" for="job-target">Target Directory</label>
+              <input id="job-target" type="text" class="input" />
+            </div>
+          </div>
+
+          <div id="job-cfg-shell" style="display:none;">
+            <div class="field">
+              <label class="field-label" for="job-shell-cmd">Shell Command</label>
+              <input id="job-shell-cmd" type="text" class="input" style="font-family:var(--font-mono);" placeholder="e.g. ./run.sh --test" />
+            </div>
+            <div class="field">
+              <label class="field-label" for="job-cwd">Working Directory</label>
+              <input id="job-cwd" type="text" class="input" />
+            </div>
+          </div>
+
+          <div id="job-cfg-workflow" style="display:none;">
+            <div class="field">
+              <label class="field-label" for="job-wf-id">Workflow Pipeline</label>
+              <select id="job-wf-id" class="select"></select>
+            </div>
+          </div>
+
+          <div class="row" style="margin-top:6px;">
+            <button id="btn-job-create" type="button" class="btn btn-primary btn-sm">Save &amp; Register Monitor</button>
+            <span id="job-create-msg" class="muted-sm"></span>
+          </div>
+        </div>
+
+        <!-- Right: Active Monitors List & Live Log Inspector -->
+        <div style="display:flex;flex-direction:column;gap:20px;">
+          <div class="card">
+            <div class="row-between" style="margin-bottom:12px;">
+              <h2 class="card-title" style="margin:0;">Registered Monitors &amp; Sidecars</h2>
+              <button id="btn-jobs-refresh" type="button" class="btn btn-ghost btn-xs">Refresh</button>
+            </div>
+            <div id="jobs-list-box" class="muted-sm">Loading background jobs...</div>
+          </div>
+
+          <div class="card">
+            <div class="row-between" style="margin-bottom:8px;">
+              <h2 id="job-logs-title" class="card-title" style="margin:0;">Job Logs &amp; Run History</h2>
+            </div>
+            <div id="job-runs-summary" class="muted-sm" style="margin-bottom:10px;">Click "Logs" or "▶ Run Now" on any job above.</div>
+            <pre id="job-logs-pre" class="code-block" style="min-height:180px;max-height:360px;">(no job selected)</pre>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/js/common.js"></script>
+  <script src="/static/js/automations.js"></script>
+</body>
+</html>

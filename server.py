@@ -13,9 +13,16 @@ from pathlib import Path
 from typing import Any, Dict
 from urllib.parse import parse_qs, urlparse
 
+import sys
 from ailabs import __version__
 from ailabs.agent_loop import PERSONA_PRESETS, SLASH_COMMANDS, enable_reactive_wakeup_daemon, run_agent_turn
 from ailabs.arena import run_arena_comparison
+from ailabs.audit_remediator import (
+    apply_remediation_patch,
+    generate_finding_remediation,
+    undo_remediation_patch,
+    verify_finding_resolved,
+)
 from ailabs.audit_runner import list_runnable_audits, load_audit_history, run_security_audit
 from ailabs.brain import (
     APP_DATA_DIR,
@@ -32,15 +39,23 @@ from ailabs.brain import (
     truncate_transcript_from_step,
 )
 from ailabs.customizations import discover_all_customizations, save_customization_item
+from ailabs.doc_parser import extract_from_base64
 from ailabs.guardrails_lab import list_guardrail_scenarios, run_guardrail_evaluation
 from ailabs.knowledge_base import (
+    add_knowledge_binary_document,
     add_knowledge_document,
     delete_knowledge_doc,
     index_local_folder,
     list_knowledge_docs,
     search_knowledge_base,
 )
-from ailabs.mcp_hub import sync_mcp_servers
+from ailabs.mcp_hub import (
+    delete_workspace_mcp_server,
+    inspect_mcp_server_live,
+    invoke_mcp_tool_live,
+    save_workspace_mcp_server,
+    sync_mcp_servers,
+)
 from ailabs.providers import (
     delete_ollama_model,
     get_model_house_status,
@@ -50,9 +65,20 @@ from ailabs.providers import (
     unload_ollama_model,
     update_model_house_settings,
 )
-from ailabs.sidecars import create_or_update_sidecar, reconcile_sidecars
+from ailabs.sidecars import (
+    create_or_update_sidecar,
+    delete_sidecar,
+    get_sidecar_logs,
+    list_sidecars,
+    reconcile_sidecars,
+    run_sidecar_job_now,
+    start_sidecar_scheduler,
+    toggle_sidecar,
+)
 from ailabs.skillforge_mount import handle_skillforge_delete, handle_skillforge_get, handle_skillforge_post
+from ailabs.terminal_runner import kill_terminal_run, run_code_snippet, stream_terminal_command
 from ailabs.tools import get_active_subagents, get_background_tasks, get_native_tool_declarations
+from ailabs.workflows import delete_workflow, list_workflow_runs, list_workflows, run_workflow_stream, save_workflow
 
 ROOT_DIR = Path(__file__).resolve().parent
 STATIC_DIR = ROOT_DIR / "static"
@@ -127,6 +153,12 @@ class AiLabsRequestHandler(BaseHTTPRequestHandler):
                     "audit_runner": True,
                     "knowledge_base": True,
                     "model_arena": True,
+                    "binary_doc_parser": True,
+                    "terminal_runner": True,
+                    "auto_remediator": True,
+                    "workflows": True,
+                    "mcp_inspector": True,
+                    "scheduled_jobs": True,
                 }
             )
             return
@@ -155,6 +187,47 @@ class AiLabsRequestHandler(BaseHTTPRequestHandler):
 
         if route == "/api/knowledge":
             self._send_json(list_knowledge_docs())
+            return
+
+        if route == "/api/workflows":
+            self._send_json(
+                {
+                    "workflows": list_workflows(),
+                    "history": list_workflow_runs()[:15],
+                    "default_target": str(ROOT_DIR / "ailabs"),
+                }
+            )
+            return
+
+        if route == "/api/jobs":
+            self._send_json(
+                {
+                    "jobs": list_sidecars(ROOT_DIR),
+                    "default_target": str(ROOT_DIR / "ailabs"),
+                    "default_cwd": str(ROOT_DIR),
+                }
+            )
+            return
+
+        if route.startswith("/api/jobs/") and route.endswith("/logs"):
+            jid = route[len("/api/jobs/") : -len("/logs")].strip("/")
+            self._send_json(get_sidecar_logs(jid))
+            return
+
+        if route == "/api/mcp/servers":
+            ws = qs.get("workspace", [str(ROOT_DIR)])[0]
+            cust = discover_all_customizations(ws)
+            self._send_json(
+                {
+                    "servers": cust.get("mcp_servers") or {},
+                    "builtin_preset": {
+                        "name": "skillforge-local",
+                        "command": sys.executable,
+                        "args": [str(ROOT_DIR / "skillforge_mcp_server.py")],
+                        "loading": "lazy",
+                    },
+                }
+            )
             return
 
         if route == "/api/workspace/tree":
@@ -281,6 +354,7 @@ class AiLabsRequestHandler(BaseHTTPRequestHandler):
             "/prompt": "pages/prompt.html",
             "/skills": "pages/skills.html",
             "/audits": "pages/audits.html",
+            "/automations": "pages/automations.html",
             "/builder": "pages/builder.html",
             "/arena": "pages/arena.html",
             "/knowledge": "pages/knowledge.html",
@@ -344,6 +418,46 @@ class AiLabsRequestHandler(BaseHTTPRequestHandler):
                 pass
             return
 
+        if route == "/api/files/extract":
+            try:
+                self._send_json(
+                    extract_from_base64(
+                        filename=str(body.get("filename") or "document.txt"),
+                        b64_data=str(body.get("base64") or ""),
+                    )
+                )
+            except Exception as exc:  # noqa: BLE001
+                self._send_json({"error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
+            return
+
+        if route == "/api/terminal/run-stream":
+            self._begin_sse()
+            try:
+                for ev in stream_terminal_command(
+                    command=str(body.get("command") or ""),
+                    cwd=body.get("cwd"),
+                    timeout_sec=int(body.get("timeout_sec") or 90),
+                ):
+                    self._write_sse(ev)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+            return
+
+        if route == "/api/terminal/kill":
+            self._send_json(kill_terminal_run(str(body.get("run_id") or "")))
+            return
+
+        if route == "/api/code/run":
+            self._send_json(
+                run_code_snippet(
+                    language=str(body.get("language") or "python"),
+                    code=str(body.get("code") or ""),
+                    cwd=body.get("cwd"),
+                    timeout_sec=int(body.get("timeout_sec") or 20),
+                )
+            )
+            return
+
         if route == "/api/audits/run":
             try:
                 res = run_security_audit(
@@ -356,12 +470,162 @@ class AiLabsRequestHandler(BaseHTTPRequestHandler):
                 self._send_json({"error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
             return
 
+        if route == "/api/audits/remediate":
+            try:
+                self._send_json(generate_finding_remediation(body))
+            except Exception as exc:  # noqa: BLE001
+                self._send_json({"error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
+            return
+
+        if route == "/api/audits/apply-patch":
+            try:
+                self._send_json(
+                    apply_remediation_patch(
+                        file_path=str(body.get("file_path") or ""),
+                        patched_content=str(body.get("patched_content") or ""),
+                    )
+                )
+            except Exception as exc:  # noqa: BLE001
+                self._send_json({"error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
+            return
+
+        if route == "/api/audits/undo-patch":
+            try:
+                self._send_json(undo_remediation_patch(str(body.get("backup_id") or "")))
+            except Exception as exc:  # noqa: BLE001
+                self._send_json({"error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
+            return
+
+        if route == "/api/audits/verify-fix":
+            try:
+                self._send_json(
+                    verify_finding_resolved(
+                        skill_slug=str(body.get("skill_slug") or ""),
+                        target_path=str(body.get("target_path") or ""),
+                        rule_id=str(body.get("rule_id") or ""),
+                        rel_file=str(body.get("rel_file") or ""),
+                        orig_line=int(body.get("orig_line") or 0),
+                    )
+                )
+            except Exception as exc:  # noqa: BLE001
+                self._send_json({"error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
+            return
+
+        if route == "/api/workflows":
+            try:
+                saved = save_workflow(body)
+                self._send_json({"ok": True, "workflow": saved, "workflows": list_workflows()})
+            except Exception as exc:  # noqa: BLE001
+                self._send_json({"error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
+            return
+
+        if route == "/api/workflows/run-stream":
+            self._begin_sse()
+            try:
+                for ev in run_workflow_stream(body):
+                    self._write_sse(ev)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+            except Exception as exc:  # noqa: BLE001
+                try:
+                    self._write_sse({"type": "error", "error": str(exc)})
+                except Exception:
+                    pass
+            return
+
+        if route == "/api/jobs":
+            try:
+                ws_p = Path(body.get("workspace") or str(ROOT_DIR))
+                jid = str(body.get("id") or body.get("name") or "scheduled-monitor")
+                cfg = dict(body.get("config") or {})
+                if not cfg:
+                    cfg = {
+                        "description": str(body.get("description") or "").strip(),
+                        "job_type": str(body.get("job_type") or "security_audit"),
+                        "interval_seconds": int(body.get("interval_seconds") or 0),
+                        "skill_slug": str(body.get("skill_slug") or "secrets-and-credential-scanner"),
+                        "target_path": str(body.get("target_path") or str(ROOT_DIR / "ailabs")),
+                        "workflow_id": str(body.get("workflow_id") or ""),
+                        "shell_cmd": str(body.get("shell_cmd") or ""),
+                        "cwd": str(body.get("cwd") or str(ROOT_DIR)),
+                        "disabled": bool(body.get("disabled", False)),
+                    }
+                res = create_or_update_sidecar(sidecar_id=jid, config=cfg, workspace_dir=ws_p)
+                reconcile_sidecars(ws_p)
+                res["ok"] = True
+                res["jobs"] = list_sidecars(ws_p)
+                self._send_json(res)
+            except Exception as exc:  # noqa: BLE001
+                self._send_json({"error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
+            return
+
+        if route.startswith("/api/jobs/") and route.endswith("/run"):
+            jid = route[len("/api/jobs/") : -len("/run")].strip("/")
+            try:
+                self._send_json(run_sidecar_job_now(jid, ROOT_DIR))
+            except Exception as exc:  # noqa: BLE001
+                self._send_json({"error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
+            return
+
+        if route.startswith("/api/jobs/") and route.endswith("/toggle"):
+            jid = route[len("/api/jobs/") : -len("/toggle")].strip("/")
+            try:
+                self._send_json(toggle_sidecar(jid, body.get("disabled"), ROOT_DIR))
+            except Exception as exc:  # noqa: BLE001
+                self._send_json({"error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
+            return
+
+        if route == "/api/mcp/servers":
+            try:
+                ws = body.get("workspace") or str(ROOT_DIR)
+                saved = save_workspace_mcp_server(ws, str(body.get("name") or ""), body)
+                cust = discover_all_customizations(ws)
+                saved["servers"] = cust.get("mcp_servers") or {}
+                self._send_json(saved)
+            except Exception as exc:  # noqa: BLE001
+                self._send_json({"error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
+            return
+
+        if route == "/api/mcp/inspect":
+            try:
+                ws = body.get("workspace") or str(ROOT_DIR)
+                srv_name = str(body.get("server_name") or "").strip()
+                srv_cfg = body.get("config")
+                if not srv_cfg:
+                    cust = discover_all_customizations(ws)
+                    srv_cfg = (cust.get("mcp_servers") or {}).get(srv_name)
+                if not srv_cfg:
+                    self._send_json({"error": f"Unknown MCP server: {srv_name}"}, status=HTTPStatus.NOT_FOUND)
+                    return
+                self._send_json(inspect_mcp_server_live(srv_name, srv_cfg))
+            except Exception as exc:  # noqa: BLE001
+                self._send_json({"error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
+            return
+
+        if route == "/api/mcp/call":
+            try:
+                ws = body.get("workspace") or str(ROOT_DIR)
+                srv_name = str(body.get("server_name") or "").strip()
+                tool_name = str(body.get("tool_name") or "").strip()
+                args = body.get("arguments") or {}
+                cust = discover_all_customizations(ws)
+                self._send_json(invoke_mcp_tool_live(cust.get("mcp_servers") or {}, srv_name, tool_name, args))
+            except Exception as exc:  # noqa: BLE001
+                self._send_json({"error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
+            return
+
         if route == "/api/knowledge/add":
             try:
                 if body.get("folder_path"):
                     res = index_local_folder(
                         folder_path=str(body.get("folder_path") or ""),
                         max_files=int(body.get("max_files") or 25),
+                        use_ollama_embeddings=bool(body.get("use_ollama_embeddings", True)),
+                    )
+                elif body.get("base64"):
+                    res = add_knowledge_binary_document(
+                        filename=str(body.get("name") or body.get("filename") or "upload.pdf"),
+                        b64_data=str(body.get("base64") or ""),
                         use_ollama_embeddings=bool(body.get("use_ollama_embeddings", True)),
                     )
                 else:
@@ -547,6 +811,21 @@ class AiLabsRequestHandler(BaseHTTPRequestHandler):
             doc_id = route.split("/api/knowledge/", 1)[1].strip("/")
             self._send_json(delete_knowledge_doc(doc_id))
             return
+        if route.startswith("/api/workflows/"):
+            wid = route.split("/api/workflows/", 1)[1].strip("/")
+            self._send_json(delete_workflow(wid))
+            return
+        if route.startswith("/api/jobs/"):
+            jid = route.split("/api/jobs/", 1)[1].strip("/")
+            self._send_json(delete_sidecar(jid, ROOT_DIR))
+            return
+        if route.startswith("/api/mcp/servers/"):
+            sname = route.split("/api/mcp/servers/", 1)[1].strip("/")
+            ws = qs.get("workspace", [str(ROOT_DIR)])[0]
+            res = delete_workspace_mcp_server(ws, sname)
+            res["servers"] = discover_all_customizations(ws).get("mcp_servers") or {}
+            self._send_json(res)
+            return
         if route == "/api/ollama/model":
             mname = qs.get("name", [""])[0]
             self._send_json(delete_ollama_model(mname))
@@ -568,6 +847,7 @@ def main() -> int:
     os.environ["PATH"] = f"{ROOT_DIR / 'bin'}:{os.environ.get('PATH', '')}"
     enable_reactive_wakeup_daemon(True)
     reconcile_sidecars(ROOT_DIR)
+    start_sidecar_scheduler(ROOT_DIR)
     srv = create_server(ns.host, ns.port)
     print(f"AiLabs Agentic IDE listening on http://{ns.host}:{ns.port} (Data Dir: {APP_DATA_DIR})")
     try:

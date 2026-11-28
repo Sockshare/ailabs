@@ -144,20 +144,78 @@
           </div>
         </section>
 
-        <!-- PANEL 4: MCP INTEGRATIONS -->
+        <!-- PANEL 4: LIVE MCP SERVER MANAGER & INTERACTIVE TOOL TESTER (#7) -->
         <section id="spane-mcp" class="card settings-pane">
-          <div class="row-between" style="margin-bottom:10px;">
-            <h2 class="card-title" style="margin:0;">MCP Client Configuration</h2>
-            <button id="btn-copy-mcp" type="button" class="btn btn-secondary btn-xs">Copy JSON</button>
+          <div class="row-between" style="margin-bottom:12px;flex-wrap:wrap;gap:8px;">
+            <div>
+              <h2 class="card-title" style="margin:0;">Live MCP Server Manager &amp; Tool Tester</h2>
+              <p class="muted-sm">Register stdio or HTTP MCP servers, ping them live to discover tool schemas, and invoke tools directly with JSON arguments.</p>
+            </div>
+            <button id="btn-mcp-add-builtin" type="button" class="btn btn-secondary btn-xs">+ Add Built-in SkillForge MCP</button>
           </div>
-          <p class="muted" style="margin-bottom:14px;">Connect Claude Desktop, Cursor, or Windsurf directly to AiLabs's embedded multi-skill MCP server.</p>
-          <pre id="mcp-json-box" class="code-block" style="max-height:360px;">Loading MCP config...</pre>
+
+          <div class="card" style="background:var(--bg);padding:14px;margin-bottom:16px;">
+            <div class="field-label" style="margin-bottom:8px;">Add / Connect MCP Server (saved to <code>.ailabs/mcp_config.json</code>)</div>
+            <div class="grid-2" style="gap:8px;">
+              <input id="mcp-new-name" type="text" class="input" placeholder="Server name (e.g. skillforge-local)" />
+              <select id="mcp-new-loading" class="select">
+                <option value="lazy">Lazy Tool Loading (Context-Saving)</option>
+                <option value="eager">Eager Native Tool Binding</option>
+              </select>
+            </div>
+            <div class="grid-2" style="gap:8px;margin-top:8px;">
+              <input id="mcp-new-cmd" type="text" class="input" style="font-family:var(--font-mono);" placeholder="stdio command (e.g. python3)" />
+              <input id="mcp-new-args" type="text" class="input" style="font-family:var(--font-mono);" placeholder="args (e.g. skillforge_mcp_server.py)" />
+            </div>
+            <div class="row" style="margin-top:8px;">
+              <input id="mcp-new-url" type="text" class="input" style="font-family:var(--font-mono);" placeholder="OR HTTP JSON-RPC URL (optional)" />
+              <button id="btn-mcp-save-srv" type="button" class="btn btn-primary btn-sm" style="white-space:nowrap;">Save Server</button>
+            </div>
+            <div id="mcp-srv-msg" class="muted-sm" style="margin-top:6px;"></div>
+          </div>
+
+          <div class="field">
+            <div class="field-label">Configured MCP Servers</div>
+            <div id="mcp-servers-list" class="muted-sm">Loading MCP servers...</div>
+          </div>
+
+          <div id="mcp-inspector-panel" class="card" style="display:none;background:var(--bg);padding:14px;margin-top:14px;">
+            <div class="row-between" style="margin-bottom:8px;flex-wrap:wrap;">
+              <strong id="mcp-insp-title">Live Tool Tester</strong>
+              <span id="mcp-insp-badge" class="tag tag-emerald">ONLINE</span>
+            </div>
+            <div class="field">
+              <label class="field-label" for="mcp-tool-select">Discovered Tools</label>
+              <select id="mcp-tool-select" class="select"></select>
+              <div id="mcp-tool-desc" class="muted-sm" style="margin-top:6px;"></div>
+            </div>
+            <div class="field">
+              <label class="field-label" for="mcp-tool-args">Tool Arguments (JSON)</label>
+              <textarea id="mcp-tool-args" class="textarea" rows="4" style="font-family:var(--font-mono);font-size:0.8rem;">{}</textarea>
+            </div>
+            <div class="row" style="margin-bottom:10px;">
+              <button id="btn-mcp-call" type="button" class="btn btn-primary btn-sm">▶ Execute MCP Tool</button>
+              <span id="mcp-call-status" class="muted-sm"></span>
+            </div>
+            <pre id="mcp-call-output" class="code-block" style="max-height:300px;">Tool response will appear here.</pre>
+          </div>
+
+          <div style="margin-top:18px;padding-top:14px;border-top:1px solid var(--border);">
+            <div class="row-between" style="margin-bottom:8px;">
+              <span class="field-label" style="margin:0;">External Client Config (Claude Desktop / Cursor / Windsurf)</span>
+              <button id="btn-copy-mcp" type="button" class="btn btn-secondary btn-xs">Copy JSON</button>
+            </div>
+            <pre id="mcp-json-box" class="code-block" style="max-height:220px;">Loading MCP config...</pre>
+          </div>
         </section>
 
         <!-- PANEL 5: GUARDRAIL HOOKS & SIDECARS -->
         <section id="spane-hooks" class="card settings-pane">
-          <h2 class="card-title">Guardrail Hooks &amp; Background Sidecars</h2>
-          <p class="muted" style="margin-bottom:14px;">Deterministic <code>PreToolUse</code> / <code>PostToolUse</code> policies and active background sidecars discovered in the current workspace.</p>
+          <div class="row-between" style="margin-bottom:10px;">
+            <h2 class="card-title" style="margin:0;">Guardrail Hooks &amp; Background Sidecars</h2>
+            <a href="/automations?tab=jobs" class="btn btn-primary btn-xs">Open Jobs Dashboard →</a>
+          </div>
+          <p class="muted" style="margin-bottom:14px;">Deterministic <code>PreToolUse</code> / <code>PostToolUse</code> policies and active background monitors discovered in the current workspace.</p>
           <div id="hooks-sidecars-box" class="muted">Loading runtime hooks and sidecars...</div>
         </section>
       </div>

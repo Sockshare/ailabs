@@ -199,12 +199,36 @@ def add_knowledge_document(
     return {"ok": True, "document": doc_meta, "stats": list_knowledge_docs()}
 
 
+def add_knowledge_binary_document(
+    filename: str,
+    b64_data: str,
+    use_ollama_embeddings: bool = True,
+) -> Dict[str, Any]:
+    """Parse a binary document (.pdf, .docx, .xlsx, .zip) or text upload and index into Local RAG."""
+    from ailabs.doc_parser import extract_from_base64
+
+    parsed = extract_from_base64(filename, b64_data)
+    res = add_knowledge_document(
+        name=parsed["filename"],
+        content=parsed["text"],
+        source_path=f"upload:{parsed['format']}:{parsed['parser']}",
+        use_ollama_embeddings=use_ollama_embeddings,
+    )
+    res["parser"] = parsed["parser"]
+    res["format"] = parsed["format"]
+    res["chars"] = parsed["chars"]
+    return res
+
+
 def index_local_folder(folder_path: str, max_files: int = 25, use_ollama_embeddings: bool = True) -> Dict[str, Any]:
-    """Index readable documentation & source files from a local folder into the Knowledge Base."""
+    """Index readable documentation, source code, and binary docs (.pdf, .docx, .xlsx) from a local folder."""
+    from ailabs.doc_parser import BINARY_DOC_EXTS, extract_from_path
+
     target = Path(os.path.expanduser((folder_path or "").strip())).resolve()
     if not target.exists():
         raise FileNotFoundError(f"Path not found: {target}")
 
+    supported_exts = ALLOWED_TEXT_EXTS | (BINARY_DOC_EXTS - {".zip"})
     files: List[Path] = []
     if target.is_file():
         files = [target]
@@ -216,15 +240,23 @@ def index_local_folder(folder_path: str, max_files: int = 25, use_ollama_embeddi
                 continue
             if any(part in p.parts for part in (".git", "__pycache__", "node_modules", ".ailabs_data")):
                 continue
-            if p.suffix.lower() not in ALLOWED_TEXT_EXTS:
+            ext = p.suffix.lower()
+            if ext not in supported_exts:
                 continue
-            if p.stat().st_size > 150_000:
+            max_sz = 6_000_000 if ext in BINARY_DOC_EXTS else 150_000
+            if p.stat().st_size > max_sz:
                 continue
             files.append(p)
 
     indexed: List[Dict[str, Any]] = []
     for f in files:
-        txt = f.read_text(encoding="utf-8", errors="ignore").strip()
+        try:
+            if f.suffix.lower() in BINARY_DOC_EXTS:
+                txt = extract_from_path(f)["text"].strip()
+            else:
+                txt = f.read_text(encoding="utf-8", errors="ignore").strip()
+        except Exception:
+            continue
         if not txt:
             continue
         rel = str(f.relative_to(target)) if target.is_dir() else f.name

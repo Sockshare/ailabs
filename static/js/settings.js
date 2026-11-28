@@ -240,22 +240,214 @@ async function loadAllSettings() {
   }
 }
 
+let mcpBuiltinPreset = null;
+let activeInspectedMcpServer = "";
+let activeInspectedTools = [];
+
+function buildStarterArgs(schema) {
+  const props = (schema && schema.properties) || {};
+  const out = {};
+  for (const [k, def] of Object.entries(props)) {
+    if (def && def.default !== undefined) out[k] = def.default;
+    else if (def && def.type === "boolean") out[k] = false;
+    else if (def && (def.type === "integer" || def.type === "number")) out[k] = 0;
+    else if (def && def.type === "array") out[k] = [];
+    else if (def && def.type === "object") out[k] = {};
+    else out[k] = "";
+  }
+  return out;
+}
+
+function syncSelectedMcpTool() {
+  const sel = document.getElementById("mcp-tool-select");
+  const descEl = document.getElementById("mcp-tool-desc");
+  const argsEl = document.getElementById("mcp-tool-args");
+  const tool = activeInspectedTools.find((t) => t.name === sel?.value);
+  if (!tool) return;
+  descEl.textContent = tool.description || "No description provided.";
+  argsEl.value = JSON.stringify(buildStarterArgs(tool.inputSchema), null, 2);
+}
+
+async function inspectMcpServer(serverName) {
+  const panel = document.getElementById("mcp-inspector-panel");
+  const titleEl = document.getElementById("mcp-insp-title");
+  const badgeEl = document.getElementById("mcp-insp-badge");
+  const sel = document.getElementById("mcp-tool-select");
+  const outEl = document.getElementById("mcp-call-output");
+
+  panel.style.display = "block";
+  titleEl.textContent = `Inspecting ${serverName}...`;
+  badgeEl.className = "tag tag-cyan";
+  badgeEl.textContent = "PINGING...";
+  outEl.textContent = "Running JSON-RPC initialize + tools/list...";
+
+  const resp = await fetch("/api/mcp/inspect", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ server_name: serverName })
+  });
+  const data = await resp.json();
+  activeInspectedMcpServer = serverName;
+  activeInspectedTools = data.tools || [];
+
+  if (data.online) {
+    titleEl.textContent = `${serverName} — ${data.tools_count} Live Tools`;
+    badgeEl.className = "tag tag-emerald";
+    badgeEl.textContent = `ONLINE · ${data.latency_ms} ms`;
+    sel.innerHTML = activeInspectedTools
+      .map((t) => `<option value="${esc(t.name)}">${esc(t.name)}</option>`)
+      .join("");
+    syncSelectedMcpTool();
+    outEl.textContent = JSON.stringify({ server_info: data.server_info, tools_count: data.tools_count }, null, 2);
+  } else {
+    titleEl.textContent = `${serverName} — Offline / Error`;
+    badgeEl.className = "tag tag-red";
+    badgeEl.textContent = "ERROR";
+    sel.innerHTML = "";
+    outEl.textContent = data.error || "Could not connect to MCP server.";
+  }
+}
+
+async function loadMcpManager() {
+  const listEl = document.getElementById("mcp-servers-list");
+  if (!listEl) return;
+  const resp = await fetch("/api/mcp/servers");
+  if (!resp.ok) return;
+  const data = await resp.json();
+  mcpBuiltinPreset = data.builtin_preset || null;
+  const servers = data.servers || {};
+  const entries = Object.entries(servers);
+
+  if (entries.length === 0) {
+    listEl.innerHTML = `<div class="muted-sm">No MCP servers registered yet. Click <strong>+ Add Built-in SkillForge MCP</strong> above to test a live MCP server immediately.</div>`;
+    return;
+  }
+
+  listEl.innerHTML = entries
+    .map(
+      ([name, cfg]) => `
+      <div class="tree-row" style="padding:10px 12px;border:1px solid var(--border);margin-bottom:6px;">
+        <div style="min-width:0;flex:1;">
+          <strong style="color:var(--text);">${esc(name)}</strong>
+          <span class="tag tag-slate" style="margin-left:6px;">${esc(cfg.loading || "lazy")}</span>
+          <div class="muted-sm" style="font-family:var(--font-mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+            ${esc(cfg.url || [cfg.command, ...(cfg.args || [])].filter(Boolean).join(" "))}
+          </div>
+        </div>
+        <div class="row" style="gap:6px;">
+          <button type="button" class="btn btn-primary btn-xs js-mcp-inspect" data-srv="${esc(name)}">Inspect Live</button>
+          <button type="button" class="btn btn-danger-ghost btn-xs js-mcp-del" data-srv="${esc(name)}">Remove</button>
+        </div>
+      </div>`
+    )
+    .join("");
+
+  listEl.querySelectorAll(".js-mcp-inspect").forEach((b) => {
+    b.addEventListener("click", () => inspectMcpServer(b.dataset.srv));
+  });
+  listEl.querySelectorAll(".js-mcp-del").forEach((b) => {
+    b.addEventListener("click", async () => {
+      await fetch(`/api/mcp/servers/${encodeURIComponent(b.dataset.srv)}`, { method: "DELETE" });
+      await loadMcpManager();
+    });
+  });
+}
+
 document.addEventListener("DOMContentLoaded", async () => {
   renderTopNav("settings");
   bindArrowKeyScrolling();
 
   document.querySelectorAll("#settings-nav .portal-nav-btn").forEach((b) => {
-    b.addEventListener("click", () => switchSettingsPane(b.dataset.spane));
+    b.addEventListener("click", () => {
+      switchSettingsPane(b.dataset.spane);
+      if (b.dataset.spane === "mcp") loadMcpManager();
+    });
   });
 
   document.getElementById("tier-provider").addEventListener("change", (e) => syncTierInputs(e.target.value));
   document.getElementById("btn-refresh-settings").addEventListener("click", () => {
     loadAllSettings();
     loadOllamaManager();
+    loadMcpManager();
     refreshGlobalNavMeta();
   });
   document.getElementById("btn-refresh-ollama-ram").addEventListener("click", loadOllamaManager);
   document.getElementById("btn-ollama-pull").addEventListener("click", pullOllamaModel);
+
+  document.getElementById("btn-mcp-add-builtin").addEventListener("click", async () => {
+    if (!mcpBuiltinPreset) return;
+    const msg = document.getElementById("mcp-srv-msg");
+    const resp = await fetch("/api/mcp/servers", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(mcpBuiltinPreset)
+    });
+    if (resp.ok) {
+      msg.textContent = `Registered "${mcpBuiltinPreset.name}" — inspecting live tools...`;
+      msg.style.color = "#6ee7b7";
+      await loadMcpManager();
+      await inspectMcpServer(mcpBuiltinPreset.name);
+    }
+  });
+
+  document.getElementById("btn-mcp-save-srv").addEventListener("click", async () => {
+    const msg = document.getElementById("mcp-srv-msg");
+    const resp = await fetch("/api/mcp/servers", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: document.getElementById("mcp-new-name").value.trim(),
+        command: document.getElementById("mcp-new-cmd").value.trim(),
+        args: document.getElementById("mcp-new-args").value.trim(),
+        url: document.getElementById("mcp-new-url").value.trim(),
+        loading: document.getElementById("mcp-new-loading").value
+      })
+    });
+    const data = await resp.json();
+    if (resp.ok && data.ok) {
+      msg.textContent = `Saved MCP server "${data.server_name}".`;
+      msg.style.color = "#6ee7b7";
+      document.getElementById("mcp-new-name").value = "";
+      document.getElementById("mcp-new-cmd").value = "";
+      document.getElementById("mcp-new-args").value = "";
+      document.getElementById("mcp-new-url").value = "";
+      await loadMcpManager();
+    } else {
+      msg.textContent = data.error || "Could not save MCP server.";
+      msg.style.color = "#fca5a5";
+    }
+  });
+
+  document.getElementById("mcp-tool-select").addEventListener("change", syncSelectedMcpTool);
+  document.getElementById("btn-mcp-call").addEventListener("click", async () => {
+    if (!activeInspectedMcpServer) return;
+    const toolName = document.getElementById("mcp-tool-select").value;
+    const st = document.getElementById("mcp-call-status");
+    const out = document.getElementById("mcp-call-output");
+    let parsedArgs = {};
+    try {
+      parsedArgs = JSON.parse(document.getElementById("mcp-tool-args").value || "{}");
+    } catch (err) {
+      st.textContent = `Invalid JSON arguments: ${err.message}`;
+      st.style.color = "#fca5a5";
+      return;
+    }
+    st.textContent = `Calling ${toolName}...`;
+    st.style.color = "#38bdf8";
+    const resp = await fetch("/api/mcp/call", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        server_name: activeInspectedMcpServer,
+        tool_name: toolName,
+        arguments: parsedArgs
+      })
+    });
+    const data = await resp.json();
+    st.textContent = data.ok ? `✓ Completed in ${data.elapsed_ms} ms` : `✕ Error (${data.elapsed_ms || 0} ms)`;
+    st.style.color = data.ok ? "#6ee7b7" : "#fca5a5";
+    out.textContent = JSON.stringify(data.response || data, null, 2);
+  });
 
   document.getElementById("btn-save-providers").addEventListener("click", async () => {
     const activeProv = document.getElementById("set-active-provider").value;
@@ -320,5 +512,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     } catch (_) {}
   });
 
-  await Promise.all([loadAllSettings(), loadOllamaManager()]);
+  await Promise.all([loadAllSettings(), loadOllamaManager(), loadMcpManager()]);
+  if (window.location.hash === "#mcp") switchSettingsPane("mcp");
 });

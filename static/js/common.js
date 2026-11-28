@@ -62,6 +62,7 @@ function renderTopNav(activePage) {
     { id: "prompt", label: "Prompting", href: "/" },
     { id: "skills", label: "Skills", href: "/skills", countId: "nav-skills-count" },
     { id: "audits", label: "Audits", href: "/audits" },
+    { id: "automations", label: "Automations", href: "/automations" },
     { id: "builder", label: "Builder", href: "/builder" },
     { id: "arena", label: "Arena", href: "/arena" },
     { id: "knowledge", label: "Knowledge", href: "/knowledge" },
@@ -130,20 +131,68 @@ async function refreshGlobalNavMeta() {
   }
 }
 
-// Delegated one-click Copy button for every code block rendered across the app
+// Delegated one-click Copy and ▶ Run buttons for code blocks rendered across the app
 document.addEventListener("click", async (e) => {
-  const btn = e.target.closest(".code-copy-btn");
-  if (!btn) return;
-  const wrap = btn.closest(".code-block-wrap");
-  const pre = wrap?.querySelector("pre");
-  if (!pre) return;
-  try {
-    await navigator.clipboard.writeText(pre.innerText || pre.textContent || "");
-    const orig = btn.textContent;
-    btn.textContent = "Copied";
-    setTimeout(() => { btn.textContent = orig; }, 1600);
-  } catch (_) {}
+  const copyBtn = e.target.closest(".code-copy-btn");
+  if (copyBtn) {
+    const wrap = copyBtn.closest(".code-block-wrap");
+    const pre = wrap?.querySelector("pre");
+    if (!pre) return;
+    try {
+      await navigator.clipboard.writeText(pre.innerText || pre.textContent || "");
+      const orig = copyBtn.textContent;
+      copyBtn.textContent = "Copied";
+      setTimeout(() => { copyBtn.textContent = orig; }, 1600);
+    } catch (_) {}
+    return;
+  }
+
+  const runBtn = e.target.closest(".code-run-btn");
+  if (runBtn) {
+    const wrap = runBtn.closest(".code-block-wrap");
+    const pre = wrap?.querySelector("pre");
+    if (!pre) return;
+    const lang = runBtn.dataset.lang || "python";
+    const code = pre.innerText || pre.textContent || "";
+    runBtn.disabled = true;
+    const origTxt = runBtn.textContent;
+    runBtn.textContent = "Running...";
+
+    let tray = wrap.querySelector(".code-run-output");
+    if (!tray) {
+      tray = document.createElement("div");
+      tray.className = "code-run-output";
+      wrap.appendChild(tray);
+    }
+    tray.innerHTML = `<div class="muted-sm">Executing ${esc(lang)} snippet...</div>`;
+
+    try {
+      const resp = await fetch("/api/code/run", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ language: lang, code })
+      });
+      const data = await resp.json();
+      const ok = Boolean(data.ok);
+      const outTxt = [data.stdout, data.stderr, data.error].filter(Boolean).join("\n").trim() || "(no output)";
+      tray.innerHTML = `
+        <div class="code-run-meta">
+          <span style="color:${ok ? "#6ee7b7" : "#fca5a5"};font-weight:700;">
+            ${ok ? "✓ Exit 0" : `✕ Exit ${data.exit_code ?? "ERR"}`}
+          </span>
+          <span class="muted-sm">${data.elapsed_ms ?? 0} ms</span>
+        </div>
+        <div>${esc(outTxt)}</div>`;
+    } catch (err) {
+      tray.innerHTML = `<div style="color:#fca5a5;">Execution failed: ${esc(String(err))}</div>`;
+    } finally {
+      runBtn.disabled = false;
+      runBtn.textContent = origTxt;
+    }
+  }
 });
+
+const RUNNABLE_CODE_LANGS = new Set(["python", "py", "python3", "bash", "sh", "shell"]);
 
 function renderRichMarkdown(md) {
   if (!md) return "";
@@ -162,10 +211,14 @@ function renderRichMarkdown(md) {
     return `<div class="code-block-wrap"><div class="code-block-bar"><span>diff</span><button type="button" class="code-copy-btn">Copy</button></div><pre class="code-block">${colored}</pre></div>`;
   });
 
-  // Generic code blocks with one-click Copy button
+  // Generic code blocks with Copy + optional ▶ Run button for Python & Bash/Shell
   html = html.replace(/```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g, (_, lang, code) => {
     const lbl = lang || "code";
-    return `<div class="code-block-wrap"><div class="code-block-bar"><span>${lbl}</span><button type="button" class="code-copy-btn">Copy</button></div><pre class="code-block">${code}</pre></div>`;
+    const norm = lbl.toLowerCase();
+    const runHtml = RUNNABLE_CODE_LANGS.has(norm)
+      ? `<button type="button" class="code-run-btn" data-lang="${esc(norm)}" title="Execute this ${esc(lbl)} snippet in local sandbox">▶ Run</button>`
+      : "";
+    return `<div class="code-block-wrap"><div class="code-block-bar"><span>${lbl}</span><div class="code-bar-actions">${runHtml}<button type="button" class="code-copy-btn">Copy</button></div></div><pre class="code-block">${code}</pre></div>`;
   });
 
   // GitHub Alerts
