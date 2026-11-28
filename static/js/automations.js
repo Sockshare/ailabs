@@ -51,6 +51,16 @@ function renderStepEditors() {
             <input type="text" class="input js-st-cmd" data-idx="${idx}" style="font-family:var(--font-mono);font-size:0.8rem;" value="${esc(st.command || "")}" placeholder="e.g. ./run.sh --test" />
             <input type="text" class="input js-st-cwd" data-idx="${idx}" value="${esc(st.cwd || defaultJobCwd)}" placeholder="Working directory" />
           </div>`;
+      } else if (t === "guardrails_suite") {
+        const pr = st.preset || "full";
+        bodyHtml = `
+          <div class="grid-2" style="gap:8px;margin-top:8px;">
+            <select class="select js-st-gl-preset" data-idx="${idx}">
+              <option value="full" ${pr === "full" ? "selected" : ""}>Full Blue Hardening (60 Red + 12 Benign)</option>
+              <option value="basic" ${pr === "basic" ? "selected" : ""}>Basic Config (Expose Circumvention Gaps)</option>
+            </select>
+            <input type="text" class="input js-st-gl-cat" data-idx="${idx}" value="${esc(st.category || "ALL")}" placeholder="Category or ALL" />
+          </div>`;
       } else if (t === "knowledge_search") {
         bodyHtml = `
           <div style="margin-top:8px;">
@@ -82,6 +92,7 @@ function renderStepEditors() {
             <div class="row" style="gap:6px;">
               <select class="select select-inline js-st-type" data-idx="${idx}" style="padding:4px 8px;font-size:0.78rem;">
                 <option value="security_audit" ${t === "security_audit" ? "selected" : ""}>Security Audit</option>
+                <option value="guardrails_suite" ${t === "guardrails_suite" ? "selected" : ""}>Red &amp; Blue Guardrails (60+12)</option>
                 <option value="shell_command" ${t === "shell_command" ? "selected" : ""}>Shell Command</option>
                 <option value="knowledge_search" ${t === "knowledge_search" ? "selected" : ""}>RAG Search</option>
                 <option value="llm_step" ${t === "llm_step" ? "selected" : ""}>LLM Step</option>
@@ -104,6 +115,12 @@ function renderStepEditors() {
     if (currentSteps[i]?.skill_slug) sel.value = currentSteps[i].skill_slug;
     sel.addEventListener("change", () => { currentSteps[i].skill_slug = sel.value; });
   });
+  host.querySelectorAll(".js-st-gl-preset").forEach((sel) => {
+    sel.addEventListener("change", () => { currentSteps[parseInt(sel.dataset.idx, 10)].preset = sel.value; });
+  });
+  host.querySelectorAll(".js-st-gl-cat").forEach((el) => {
+    el.addEventListener("input", () => { currentSteps[parseInt(el.dataset.idx, 10)].category = el.value; });
+  });
   host.querySelectorAll(".js-st-name").forEach((el) => {
     el.addEventListener("input", () => { currentSteps[parseInt(el.dataset.idx, 10)].name = el.value; });
   });
@@ -115,6 +132,9 @@ function renderStepEditors() {
         type: el.value,
         skill_slug: "owasp-top10-code-auditor",
         target_path: defaultAuditTarget,
+        preset: "full",
+        category: "ALL",
+        include_benign: true,
         command: "./run.sh --test",
         cwd: defaultJobCwd,
         provider: "ollama",
@@ -327,6 +347,7 @@ async function loadWorkflows() {
 function syncJobTypeFields() {
   const t = document.getElementById("job-type").value;
   document.getElementById("job-cfg-audit").style.display = t === "security_audit" ? "block" : "none";
+  document.getElementById("job-cfg-guardrails").style.display = t === "guardrails_suite" ? "block" : "none";
   document.getElementById("job-cfg-shell").style.display = t === "shell_command" ? "block" : "none";
   document.getElementById("job-cfg-workflow").style.display = t === "workflow" ? "block" : "none";
 }
@@ -517,7 +538,8 @@ document.addEventListener("DOMContentLoaded", async () => {
         target_path: document.getElementById("job-target").value.trim(),
         shell_cmd: document.getElementById("job-shell-cmd").value.trim(),
         cwd: document.getElementById("job-cwd").value.trim(),
-        workflow_id: document.getElementById("job-wf-id").value
+        workflow_id: document.getElementById("job-wf-id").value,
+        guardrails_preset: document.getElementById("job-gl-preset")?.value || "full"
       })
     });
     const data = await resp.json();

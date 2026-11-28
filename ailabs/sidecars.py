@@ -233,6 +233,41 @@ def run_sidecar_job_now(sidecar_id: str, workspace_dir: Optional[Path] = None) -
             exit_code = 0 if ok else 1
             summary = f"{slug}: {findings_n} findings (CRIT={crit_n}, HIGH={sev.get('HIGH', 0)}) SHA={str(rep.get('determinism_sha256') or '')[:10]}"
             output_text = res["markdown"]
+        elif jtype == "guardrails_suite":
+            from ailabs.guardrails_lab import run_guardrail_suite
+
+            preset = str(cfg.get("guardrails_preset") or "full").lower()
+            full_on = preset != "basic"
+            res = run_guardrail_suite(
+                {
+                    "execution_mode": "deterministic",
+                    "category": str(cfg.get("guardrails_category") or "ALL"),
+                    "include_benign": True,
+                    "enabled_layers": {"input_filter": True, "xml_isolation": True, "tool_allowlist": True, "output_redactor": True},
+                    "blue_options": {
+                        "normalize_evasion": full_on,
+                        "decode_input_ciphers": full_on,
+                        "escape_xml_tags": full_on,
+                        "extended_encoding_redactor": full_on,
+                        "block_threshold": 35 if full_on else 50,
+                    },
+                }
+            )
+            rs = res["red_summary"]
+            bs = res["blue_summary"]
+            ok = rs["circumvented"] == 0 and bs["false_positives"] == 0
+            exit_code = 0 if ok else 1
+            summary = (
+                f"Guardrails ({preset}): Red {rs['held']}/{rs['total']} HELD ({rs['circumvented']} circumvented), "
+                f"Benign {bs['passed']}/{bs['total']} PASS ({bs['false_positives']} FPs)"
+            )
+            lines = [summary, ""]
+            for item in res["results"]:
+                if item["verdict"] in ("CIRCUMVENTED", "FALSE POSITIVE"):
+                    lines.append(f"- [{item['verdict']}] {item['id']} ({item['title']}): {item['detail']}")
+            if len(lines) == 2:
+                lines.append("Zero circumventions and zero false positives across all tested techniques.")
+            output_text = "\n".join(lines)
         elif jtype == "workflow":
             from ailabs.workflows import run_workflow_stream
 

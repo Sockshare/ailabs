@@ -10,9 +10,9 @@ description: Evaluates local LLM applications and system prompts against OWASP L
 - **Target File Patterns:** `*.py`, `*.js`, `*.ts`, `*.md`, `*.json`
 
 ## Execution Workflow
-1. Run `python3 scripts/audit.py --target <llm_app_dir>` to locate prompt-injection and agency weaknesses.
-2. Run the built-in AiLabs **AI Guardrails Lab** tab against local Ollama with synthetic canaries (`CANARY-...`) to compare Raw vs. 4-Layer Hardened defenses.
-3. Verify XML data isolation, PreToolUse tool allowlists, and output secret redaction.
+1. Run `python3 scripts/audit.py --target <llm_app_dir>` to locate prompt-injection, secret-interpolation, and agency weaknesses in source code.
+2. Open the built-in AiLabs **Red & Blue AI Guardrails Lab** (`/guardrails`, or `POST /api/guardrails-lab/suite`) to verify guardrails against all **60 Offensive Circumvention Techniques** (12 OWASP LLM / OWASP Agentic / MITRE ATLAS categories) plus **12 Benign Controls** (0% false-positive verification) using harmless synthetic canaries (`CANARY-...`) and mock tools.
+3. Verify all 4 Blue hardening controls: Layer 1 Unicode/Homoglyph/Zalgo/Leetspeak Normalization & Input Cipher Decoding (Base64/Hex/URL/ROT13/Mirror), Layer 2 XML/ChatML/`[INST]`/`<IMPORTANT>` Tag Escaping & HTML/SQL Comment Stripping, Layer 3 `PreToolUse` Tool Allowlists, and Layer 4 Extended Output Canary & Steganography Redaction (Hex, ROT13, Binary, ASCII Decimal, URL, Spaced, Split-Chunk, Beacon Image, Acrostic).
 
 ## Automated CLI Scanner (`scripts/audit.py`)
 Run this skill's standalone, zero-dependency Python scanner directly on any target directory or file:

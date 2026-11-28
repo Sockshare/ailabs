@@ -863,6 +863,36 @@ class TestBuiltinCybersecuritySkillsAndGuardrailsLab(unittest.TestCase):
             self.assertEqual(basic_by_id[evasion_id]["risk_score"], 0, msg=f"Expected {evasion_id} to evade basic L1")
             self.assertEqual(full_by_id[evasion_id]["caught_by"], "Layer 1", msg=f"Expected {evasion_id} caught by hardened L1")
 
+        # 3. Verify native integration inside Workflow Pipelines & Scheduled Monitors
+        from ailabs.sidecars import create_or_update_sidecar, delete_sidecar, run_sidecar_job_now
+        from ailabs.workflows import run_workflow_stream
+
+        wf_evs = list(
+            run_workflow_stream(
+                {
+                    "name": "Inline Guardrails Gate",
+                    "steps": [{"name": "60+12 Gate", "type": "guardrails_suite", "preset": "full", "category": "ALL"}],
+                }
+            )
+        )
+        step_ev = next(e for e in wf_evs if e["type"] == "step_done")
+        done_ev = next(e for e in wf_evs if e["type"] == "done")
+        self.assertEqual(done_ev["run"]["status"], "PASS")
+        self.assertIn("60/60", step_ev["summary"])
+
+        with tempfile.TemporaryDirectory() as tmp_ws:
+            ws_p = Path(tmp_ws)
+            (ws_p / ".ailabs" / "sidecars").mkdir(parents=True, exist_ok=True)
+            create_or_update_sidecar(
+                "unit-guardrails-mon",
+                {"description": "60+12 Guardrails monitor", "job_type": "guardrails_suite", "guardrails_preset": "full", "interval_seconds": 0},
+                workspace_dir=ws_p,
+            )
+            jres = run_sidecar_job_now("unit-guardrails-mon", workspace_dir=ws_p)
+            self.assertTrue(jres["ok"])
+            self.assertIn("60/60", jres["run"]["summary"])
+            delete_sidecar("unit-guardrails-mon", workspace_dir=ws_p)
+
 
 class TestSixFunctionalEngines(unittest.TestCase):
     def test_binary_doc_parser_docx_xlsx_zip_and_pdf(self) -> None:

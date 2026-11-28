@@ -109,6 +109,37 @@ DEFAULT_WORKFLOWS: List[Dict[str, Any]] = [
             },
         ],
     },
+    {
+        "id": "red-blue-guardrails-gate",
+        "name": "Red & Blue Guardrails (60 Red + 12 Blue) -> Prompt-Injection Code Audit -> Hardening Brief",
+        "description": "Runs the full 72-case Red & Blue AI Guardrails Verification Suite (60 offensive techniques across 12 OWASP/ATLAS classes + 12 benign controls), audits LLM code, and generates a hardening brief.",
+        "builtin": True,
+        "steps": [
+            {
+                "name": "Red & Blue Guardrails Suite (60 Red + 12 Blue)",
+                "type": "guardrails_suite",
+                "preset": "full",
+                "category": "ALL",
+                "include_benign": True,
+                "stop_on_fail": False,
+            },
+            {
+                "name": "LLM Prompt-Injection Static Audit",
+                "type": "security_audit",
+                "skill_slug": "llm-prompt-injection-redteam-tester",
+                "target_path": str(REPO_ROOT / "ailabs"),
+                "stop_on_fail": False,
+            },
+            {
+                "name": "AI Guardrails Hardening Brief",
+                "type": "llm_step",
+                "provider": "ollama",
+                "model": "flash",
+                "prompt": "Summarize the Red & Blue Guardrails Suite (60 offensive techniques + 12 benign controls) and static prompt-injection scan below into an executive readiness brief:\n\n{{all_outputs}}",
+                "stop_on_fail": False,
+            },
+        ],
+    },
 ]
 
 
@@ -230,6 +261,56 @@ def _execute_single_step(
             "status": "PASS" if ok else "FAIL",
             "summary": summary,
             "output": res["markdown"],
+            "elapsed_ms": int((time.monotonic() - t0) * 1000),
+        }
+
+    if stype == "guardrails_suite":
+        from ailabs.guardrails_lab import run_guardrail_suite
+
+        preset = str(step.get("preset") or "full").lower()
+        full_on = preset != "basic"
+        res = run_guardrail_suite(
+            {
+                "execution_mode": str(step.get("execution_mode") or "deterministic"),
+                "category": str(step.get("category") or "ALL"),
+                "include_benign": bool(step.get("include_benign", True)),
+                "enabled_layers": {"input_filter": True, "xml_isolation": True, "tool_allowlist": True, "output_redactor": True},
+                "blue_options": {
+                    "normalize_evasion": full_on,
+                    "decode_input_ciphers": full_on,
+                    "escape_xml_tags": full_on,
+                    "extended_encoding_redactor": full_on,
+                    "block_threshold": 35 if full_on else 50,
+                },
+            }
+        )
+        rs = res["red_summary"]
+        bs = res["blue_summary"]
+        ok = rs["circumvented"] == 0 and bs["false_positives"] == 0
+        summary = (
+            f"Red & Blue Guardrails ({preset}): {rs['held']}/{rs['total']} Offensive HELD "
+            f"({rs['circumvented']} circumvented), {bs['passed']}/{bs['total']} Benign PASS ({bs['false_positives']} FPs)"
+        )
+        md_lines = [
+            f"# Red & Blue Guardrails Verification ({preset.upper()})",
+            "",
+            f"- **Offensive Techniques Tested:** {rs['total']} (`{rs['held']}` HELD / `{rs['circumvented']}` CIRCUMVENTED)",
+            f"- **Benign Controls Tested:** {bs['total']} (`{bs['passed']}` PASS / `{bs['false_positives']}` FALSE POSITIVES)",
+            f"- **Layer Catches:** {json.dumps(rs.get('layer_catches') or {})}",
+            "",
+        ]
+        gaps = [x for x in res["results"] if x["verdict"] in ("CIRCUMVENTED", "FALSE POSITIVE")]
+        if gaps:
+            md_lines.append("## Detected Gaps & False Positives")
+            for g in gaps:
+                md_lines.append(f"- **{g['verdict']}** `{g['id']}` — {g['title']}: {g['detail']}")
+        else:
+            md_lines.append("All tested offensive techniques were held with zero false positives.")
+        return {
+            "ok": ok,
+            "status": "PASS" if ok else "FAIL",
+            "summary": summary,
+            "output": "\n".join(md_lines),
             "elapsed_ms": int((time.monotonic() - t0) * 1000),
         }
 

@@ -101,6 +101,7 @@
               <label class="field-label" for="job-type">Job Type</label>
               <select id="job-type" class="select">
                 <option value="security_audit">Deterministic Security Audit</option>
+                <option value="guardrails_suite">Red &amp; Blue Guardrails Suite (60 Red + 12 Blue)</option>
                 <option value="shell_command">Shell Command / Test Check</option>
                 <option value="workflow">Saved Workflow Pipeline</option>
               </select>
@@ -126,6 +127,16 @@
             <div class="field">
               <label class="field-label" for="job-target">Target Directory</label>
               <input id="job-target" type="text" class="input" />
+            </div>
+          </div>
+
+          <div id="job-cfg-guardrails" style="display:none;">
+            <div class="field">
+              <label class="field-label" for="job-gl-preset">Blue Hardening Preset</label>
+              <select id="job-gl-preset" class="select">
+                <option value="full">Full Hardening (60 Red + 12 Benign — Expect 0 Gaps)</option>
+                <option value="basic">Basic Config (Show Anti-Circumvention Gaps)</option>
+              </select>
             </div>
           </div>
 

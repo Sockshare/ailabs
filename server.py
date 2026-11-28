@@ -615,6 +615,8 @@ class AiLabsRequestHandler(BaseHTTPRequestHandler):
                         "workflow_id": str(body.get("workflow_id") or ""),
                         "shell_cmd": str(body.get("shell_cmd") or ""),
                         "cwd": str(body.get("cwd") or str(ROOT_DIR)),
+                        "guardrails_preset": str(body.get("guardrails_preset") or "full"),
+                        "guardrails_category": str(body.get("guardrails_category") or "ALL"),
                         "disabled": bool(body.get("disabled", False)),
                     }
                 res = create_or_update_sidecar(sidecar_id=jid, config=cfg, workspace_dir=ws_p)
