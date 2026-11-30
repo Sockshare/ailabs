@@ -22,6 +22,7 @@ const DOC_CHAPTERS = [
           <tr><td><strong>Arena</strong></td><td><code>/arena</code></td><td>Side-by-side Model Arena comparing two local or cloud models on quality, latency, and tokens/sec with live voting</td></tr>
           <tr><td><strong>Knowledge</strong></td><td><code>/knowledge</code></td><td>Local RAG Knowledge Base (Ollama <code>nomic-embed-text:latest</code>) parsing .pdf, .docx, .xlsx, .zip, Markdown, and local folders</td></tr>
           <tr><td><strong>Guardrails</strong></td><td><code>/guardrails</code></td><td>Defensive OWASP LLM Top 10 &amp; Agentic testing bench on local Ollama comparing Raw vs. 4-Layer Hardened defenses</td></tr>
+          <tr><td><strong>RailTester</strong></td><td><code>/railtester</code></td><td>Iterative Request-to-Prompt crafter using any open- or closed-source LLM with 👍 save / 👎 regenerate loop and saved prompt library</td></tr>
           <tr><td><strong>Workspace</strong></td><td><code>/workspace</code></td><td>Code editor, Interactive Live Streaming Terminal (SSE + Kill + History), Live HTTP / API &amp; Passive Security Header Tester, and Artifacts / Transcripts</td></tr>
           <tr><td><strong>Docs</strong></td><td><code>/docs</code></td><td>Focused chapter-by-chapter documentation, CLI commands, and live runtime telemetry</td></tr>
           <tr><td><strong>Settings</strong></td><td><code>/settings</code></td><td>AI Providers &amp; Keys, Ollama RAM/Model Manager, Model Tiers, Live MCP Inspector, and Interactive Project Rules &amp; Custom PreToolUse Hooks Editor</td></tr>
@@ -151,6 +152,8 @@ python3 skillforge_mcp_server.py</pre>
           <tr><td><code>/api/customizations</code></td><td>GET / POST</td><td>List or create skills, rules, subagents, hooks, MCP servers &amp; sidecars</td></tr>
           <tr><td><code>/api/compile</code></td><td>POST</td><td>Compile standalone SkillForge bundle from preset or blueprint</td></tr>
           <tr><td><code>/api/guardrails-lab/run</code></td><td>POST</td><td>Run side-by-side Local Ollama raw vs. 4-layer hardened evaluation</td></tr>
+          <tr><td><code>/api/railtester/craft</code></td><td>POST</td><td>Craft or iteratively regenerate a prompt from a request across any open/closed LLM</td></tr>
+          <tr><td><code>/api/railtester/approve</code></td><td>POST</td><td>Save a 👍 thumbs-up approved request &amp; crafted prompt pair</td></tr>
           <tr><td><code>/api/mcp/configs</code></td><td>GET</td><td>Fetch plug-and-play Claude Desktop / Cursor MCP JSON configuration</td></tr>
         </tbody>
       </table>`

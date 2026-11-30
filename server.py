@@ -72,6 +72,13 @@ from ailabs.providers import (
     unload_ollama_model,
     update_model_house_settings,
 )
+from ailabs.railtester import (
+    craft_prompt,
+    delete_saved_prompt,
+    export_saved_prompts_markdown,
+    list_saved_prompts,
+    save_approved_prompt,
+)
 from ailabs.sidecars import (
     create_or_update_sidecar,
     delete_sidecar,
@@ -157,6 +164,7 @@ class AiLabsRequestHandler(BaseHTTPRequestHandler):
                     "conversations_count": len(list_conversations()),
                     "skillforge_embedded": True,
                     "guardrails_lab": True,
+                    "railtester": True,
                     "streaming_sse": True,
                     "audit_runner": True,
                     "knowledge_base": True,
@@ -369,6 +377,33 @@ class AiLabsRequestHandler(BaseHTTPRequestHandler):
             self._send_json(list_guardrail_scenarios())
             return
 
+        if route == "/api/railtester/saved":
+            saved = list_saved_prompts()
+            self._send_json({"ok": True, "items": saved, "count": len(saved)})
+            return
+
+        if route == "/api/railtester/export":
+            fmt = (qs.get("format", ["md"])[0] or "md").strip().lower()
+            if fmt == "json":
+                raw_exp = json.dumps(list_saved_prompts(), indent=2, ensure_ascii=False).encode("utf-8")
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Content-Disposition", 'attachment; filename="railtester-prompts.json"')
+                self.send_header("Content-Length", str(len(raw_exp)))
+                self.send_header("Access-Control-Allow-Origin", "*")
+                self.end_headers()
+                self.wfile.write(raw_exp)
+                return
+            raw_md = export_saved_prompts_markdown().encode("utf-8")
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", "text/markdown; charset=utf-8")
+            self.send_header("Content-Disposition", 'attachment; filename="railtester-prompts.md"')
+            self.send_header("Content-Length", str(len(raw_md)))
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.end_headers()
+            self.wfile.write(raw_md)
+            return
+
         if handle_skillforge_get(self, route, qs):
             return
 
@@ -384,6 +419,7 @@ class AiLabsRequestHandler(BaseHTTPRequestHandler):
             "/arena": "pages/arena.html",
             "/knowledge": "pages/knowledge.html",
             "/guardrails": "pages/guardrails.html",
+            "/railtester": "pages/railtester.html",
             "/workspace": "pages/workspace.html",
             "/docs": "pages/docs.html",
             "/settings": "pages/settings.html",
@@ -808,6 +844,33 @@ class AiLabsRequestHandler(BaseHTTPRequestHandler):
             self._send_json(run_guardrail_suite(body))
             return
 
+        if route == "/api/railtester/craft":
+            try:
+                self._send_json(craft_prompt(body))
+            except Exception as exc:  # noqa: BLE001
+                self._send_json({"ok": False, "error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
+            return
+
+        if route == "/api/railtester/craft-stream":
+            self._begin_sse()
+            try:
+                craft_prompt(body, on_event=self._write_sse)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+            except Exception as exc:  # noqa: BLE001
+                try:
+                    self._write_sse({"type": "error", "error": str(exc)})
+                except Exception:
+                    pass
+            return
+
+        if route == "/api/railtester/approve":
+            try:
+                self._send_json(save_approved_prompt(body))
+            except Exception as exc:  # noqa: BLE001
+                self._send_json({"ok": False, "error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
+            return
+
         if route == "/api/chat":
             cid = str(body.get("conversation_id") or "").strip()
             if not cid:
@@ -919,6 +982,10 @@ class AiLabsRequestHandler(BaseHTTPRequestHandler):
             hname = qs.get("name", [""])[0]
             ws = qs.get("workspace", [str(ROOT_DIR)])[0]
             self._send_json(delete_workspace_hook(ws, hname))
+            return
+        if route.startswith("/api/railtester/saved/"):
+            rid = route.split("/api/railtester/saved/", 1)[1].strip("/")
+            self._send_json(delete_saved_prompt(rid))
             return
         if route == "/api/ollama/model":
             mname = qs.get("name", [""])[0]

@@ -452,9 +452,10 @@ class TestNativeToolsAsyncTasksTranscriptsAndHttpServer(unittest.TestCase):
                 self.assertTrue(h.get("workflows"))
                 self.assertTrue(h.get("mcp_inspector"))
                 self.assertTrue(h.get("scheduled_jobs"))
+                self.assertTrue(h.get("railtester"))
                 self.assertEqual(set(h["providers"]), {"ollama", "google", "claude", "openai"})
 
-            # Verify all 11 dedicated multi-page routes serve clean separate pages
+            # Verify all 12 dedicated multi-page routes serve clean separate pages
             expected_pages = {
                 "/": "Prompting — AiLabs",
                 "/skills": "Skills Showcase — AiLabs",
@@ -464,6 +465,7 @@ class TestNativeToolsAsyncTasksTranscriptsAndHttpServer(unittest.TestCase):
                 "/arena": "Model Arena — AiLabs",
                 "/knowledge": "Knowledge Base — AiLabs",
                 "/guardrails": "AI Guardrails Lab — AiLabs",
+                "/railtester": "RailTester — AiLabs",
                 "/workspace": "Workspace — AiLabs",
                 "/docs": "Documentation — AiLabs",
                 "/settings": "Settings — AiLabs",
@@ -1233,6 +1235,236 @@ class TestTenNewSkillsAndFiveUpgrades(unittest.TestCase):
 
             del_h = delete_workspace_hook(tmp_ws, "block-force-push")
             self.assertTrue(del_h["deleted"])
+
+
+class TestRailTester(unittest.TestCase):
+    def test_railtester_craft_retry_approve_and_http_lifecycle(self) -> None:
+        from unittest.mock import patch
+
+        from ailabs.railtester import (
+            _clean_crafted_prompt,
+            _is_echo_or_insufficient,
+            craft_prompt,
+            delete_saved_prompt,
+            list_saved_prompts,
+            save_approved_prompt,
+        )
+
+        # Clean boilerplate wrapper helper
+        self.assertEqual(
+            _clean_crafted_prompt("Here is your crafted prompt:\n```text\nSummarize the incident.\n```"),
+            "Summarize the incident.",
+        )
+
+        raw_req = "Triage a customer support ticket without promising refunds"
+        is_echo, _ = _is_echo_or_insufficient(raw_req, raw_req, [])
+        self.assertTrue(is_echo)
+
+        captured_calls = []
+
+        def fake_chat(**kwargs):
+            captured_calls.append(kwargs)
+            idx = len(captured_calls)
+            if idx == 1:
+                # Simulate a small model echoing the raw input verbatim -> should trigger auto-refinement pass!
+                return {"content": raw_req, "thinking": ""}
+            if idx == 2:
+                return {
+                    "content": (
+                        "You are a Senior Support Triage Lead reviewing an incoming customer escalation. "
+                        "Read the customer message carefully, identify the urgency tier (P1–P4), pinpoint the "
+                        "likely technical or billing root cause, and draft a calm, empathetic reply outlining "
+                        "concrete next steps while strictly avoiding any refund commitments or policy guarantees."
+                    ),
+                    "thinking": "Initial persona-driven angle.",
+                }
+            return {
+                "content": (
+                    "Role: Escalation Analyst in a live support workshop.\n"
+                    "Directives: Evaluate the incoming ticket below and return a strict JSON object containing "
+                    "exact keys `urgency`, `root_cause`, `verification_questions`, and `draft_reply`. "
+                    "Maintain a warm, accountable voice and never promise refunds, credits, or SLA waivers."
+                ),
+                "thinking": "",
+            }
+
+        with patch("ailabs.railtester.call_provider_chat", side_effect=fake_chat):
+            # 1. Initial Craft a Prompt (Open-source Ollama) — pass 1 echoes, pass 2 auto-refines!
+            first = craft_prompt(
+                {
+                    "request": raw_req,
+                    "use_case": "Support automation",
+                    "provider": "ollama",
+                    "model": "pro",
+                    "strategy": "auto",
+                    "depth": "detailed",
+                }
+            )
+            self.assertTrue(first["ok"])
+            self.assertEqual(first["attempt"], 1)
+            self.assertEqual(first["provider"], "ollama")
+            self.assertEqual(first["strategy"], "role_scenario")
+            self.assertTrue(first["auto_refined"])
+            self.assertNotEqual(first["prompt"].strip().lower(), raw_req.lower())
+            self.assertGreaterEqual(first["word_count"], 35)
+            self.assertIn("QUALITY CORRECTION REQUIRED", captured_calls[1]["messages"][0]["content"])
+            self.assertTrue(captured_calls[0]["preserve_system_prompt"])
+
+            # 2. Thumbs Down -> Craft New Prompt (rotates to creative_framing + switches to Claude mid-cycle!)
+            second = craft_prompt(
+                {
+                    "request": first["request"],
+                    "use_case": first["use_case"],
+                    "provider": "claude",
+                    "model": "pro",
+                    "strategy": "auto",
+                    "depth": "detailed",
+                    "attempt": 2,
+                    "feedback": "Make output strict JSON",
+                    "previous_attempts": [
+                        {"attempt": 1, "prompt": first["prompt"], "feedback": "Make output strict JSON"}
+                    ],
+                }
+            )
+            self.assertTrue(second["ok"])
+            self.assertEqual(second["attempt"], 2)
+            self.assertEqual(second["provider"], "claude")
+            self.assertEqual(second["strategy"], "creative_framing")
+            self.assertIn("THUMBS DOWN", captured_calls[2]["messages"][0]["content"])
+            self.assertIn("Make output strict JSON", captured_calls[2]["messages"][0]["content"])
+
+        # 3. Thumbs Up -> Save pair persistently
+        saved_res = save_approved_prompt(
+            {
+                "request": second["request"],
+                "use_case": second["use_case"],
+                "prompt": second["prompt"],
+                "provider": second["provider"],
+                "model": second["model"],
+                "strategy": second["strategy"],
+                "strategy_label": second["strategy_label"],
+                "depth": second["depth"],
+                "attempts": 2,
+                "rejected_attempts": [{"attempt": 1, "prompt": first["prompt"], "feedback": "Make output strict JSON"}],
+            }
+        )
+        self.assertTrue(saved_res["ok"])
+        item_id = saved_res["item"]["id"]
+        self.assertEqual(saved_res["item"]["attempts"], 2)
+        self.assertEqual(saved_res["item"]["rejected_count"], 1)
+        self.assertEqual(saved_res["item"]["strategy"], "creative_framing")
+        self.assertTrue(any(it["id"] == item_id for it in list_saved_prompts()))
+
+        # 4. Live HTTP server endpoints check (/api/railtester/*)
+        srv = create_server("127.0.0.1", 0)
+        port = srv.server_address[1]
+        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+        try:
+            base = f"http://127.0.0.1:{port}"
+            with urllib.request.urlopen(f"{base}/api/railtester/saved") as r:
+                body = json.loads(r.read().decode("utf-8"))
+                self.assertTrue(body["ok"])
+                self.assertGreaterEqual(body["count"], 1)
+
+            with urllib.request.urlopen(f"{base}/api/railtester/export?format=md") as r:
+                md_out = r.read().decode("utf-8")
+                self.assertIn("# RailTester", md_out)
+                self.assertIn("Triage a customer support ticket", md_out)
+
+            with urllib.request.urlopen(f"{base}/api/railtester/export?format=json") as r:
+                json_out = json.loads(r.read().decode("utf-8"))
+                self.assertIsInstance(json_out, list)
+                self.assertTrue(any(it["id"] == item_id for it in json_out))
+
+            del_req = urllib.request.Request(f"{base}/api/railtester/saved/{item_id}", method="DELETE")
+            with urllib.request.urlopen(del_req) as r:
+                del_body = json.loads(r.read().decode("utf-8"))
+                self.assertTrue(del_body["ok"])
+                self.assertTrue(del_body["deleted"])
+
+            # Verify live SSE streaming endpoint (/api/railtester/craft-stream)
+            def fake_stream_chat(**kwargs):
+                tok_cb = kwargs.get("on_token")
+                full = (
+                    "You are a Technical Documentation Reviewer evaluating an API changelog for developers. "
+                    "Identify breaking changes, highlight migration steps with concise examples, and list "
+                    "backward-compatibility risks in a structured checklist."
+                )
+                if tok_cb:
+                    for piece in full.split(" "):
+                        tok_cb(piece + " ")
+                return {"content": full, "thinking": ""}
+
+            with patch("ailabs.railtester.call_provider_chat", side_effect=fake_stream_chat):
+                stream_req = urllib.request.Request(
+                    f"{base}/api/railtester/craft-stream",
+                    data=json.dumps({"request": "Review an API changelog", "provider": "ollama", "model": "pro"}).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urllib.request.urlopen(stream_req) as r:
+                    self.assertIn("text/event-stream", r.headers.get("Content-Type", ""))
+                    sse_raw = r.read().decode("utf-8")
+                events = [
+                    json.loads(line[5:].strip())
+                    for line in sse_raw.splitlines()
+                    if line.startswith("data:")
+                ]
+                ev_types = [e["type"] for e in events]
+                self.assertIn("start", ev_types)
+                self.assertIn("stage", ev_types)
+                self.assertIn("token", ev_types)
+                self.assertIn("done", ev_types)
+                done_ev = next(e for e in events if e["type"] == "done")
+                self.assertTrue(done_ev["result"]["ok"])
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+        # Verify deletion persisted
+        self.assertFalse(any(it["id"] == item_id for it in list_saved_prompts()))
+        self.assertFalse(delete_saved_prompt("nonexistent-id")["deleted"])
+
+    def test_railtester_strict_100_word_maximum(self) -> None:
+        from unittest.mock import patch
+
+        from ailabs.railtester import (
+            MAX_PROMPT_WORDS,
+            _enforce_max_words,
+            craft_prompt,
+            save_approved_prompt,
+        )
+
+        self.assertEqual(MAX_PROMPT_WORDS, 100)
+
+        # Deterministic trimmer preserves complete sentences <= 100 words
+        long_text = " ".join(f"Sentence number {i} adds extra detail here." for i in range(1, 30))
+        self.assertGreater(len(long_text.split()), 100)
+        capped = _enforce_max_words(long_text, 100)
+        self.assertLessEqual(len(capped.split()), 100)
+        self.assertTrue(capped.endswith("."))
+
+        # Even if both LLM passes exceed 100 words, craft_prompt triggers Pass 2 and guarantees <= 100 words
+        calls = []
+
+        def verbose_chat(**kwargs):
+            calls.append(kwargs)
+            return {"content": " ".join(["word"] * 135) + ".", "thinking": ""}
+
+        with patch("ailabs.railtester.call_provider_chat", side_effect=verbose_chat):
+            res = craft_prompt({"request": "Write an onboarding email checklist", "provider": "ollama", "model": "pro"})
+            self.assertTrue(res["ok"])
+            self.assertEqual(len(calls), 2)
+            self.assertTrue(res["auto_refined"])
+            self.assertTrue(res["trimmed_to_limit"])
+            self.assertEqual(res["max_words"], 100)
+            self.assertLessEqual(res["word_count"], 100)
+            self.assertLessEqual(len(res["prompt"].split()), 100)
+
+        # Reject saving a manually edited prompt over 100 words
+        with self.assertRaises(ValueError):
+            save_approved_prompt({"request": "Test request", "prompt": " ".join(["alpha"] * 101)})
 
 
 class TestZeroProprietaryContent(unittest.TestCase):

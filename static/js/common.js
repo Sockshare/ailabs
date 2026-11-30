@@ -70,6 +70,7 @@ function renderTopNav(activePage) {
     { id: "arena", label: "Arena", href: "/arena" },
     { id: "knowledge", label: "Knowledge", href: "/knowledge" },
     { id: "guardrails", label: "Guardrails", href: "/guardrails" },
+    { id: "railtester", label: "RailTester", href: "/railtester" },
     { id: "workspace", label: "Workspace", href: "/workspace" },
     { id: "docs", label: "Docs", href: "/docs" },
     { id: "settings", label: "Settings", href: "/settings" }

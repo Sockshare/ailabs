@@ -697,10 +697,12 @@ def call_provider_chat(
     model: Optional[str] = None,
     timeout_sec: float = 300.0,
     on_token: Optional[Any] = None,
+    temperature: Optional[float] = None,
+    preserve_system_prompt: bool = False,
 ) -> Dict[str, Any]:
     """Unified multi-provider chat + tool-calling + vision + streaming invocation."""
     prov, resolved_model = resolve_provider_and_model(provider, model or "pro")
-    temp = float(_ACTIVE_SETTINGS.get("temperature", 0.0))
+    temp = float(_ACTIVE_SETTINGS.get("temperature", 0.0)) if temperature is None else float(temperature)
     num_ctx = int(_ACTIVE_SETTINGS.get("num_ctx", 4096))
 
     # ------------------------------------------------------------------------
@@ -727,7 +729,7 @@ def call_provider_chat(
         )
         eff_sys = (
             system_prompt
-            if is_large
+            if (is_large or preserve_system_prompt)
             else _compact_system_prompt_for_small_ollama(
                 system_prompt,
                 has_tools=bool(selected_tools),

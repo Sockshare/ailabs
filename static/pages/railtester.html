@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RailTester — AiLabs</title>
+  <link rel="stylesheet" href="/static/css/app.css" />
+</head>
+<body>
+  <div id="app-nav-root"></div>
+
+  <main class="page-shell">
+    <div class="page-header">
+      <div>
+        <h1 class="page-title">RailTester</h1>
+        <p class="page-subtitle">Enter any request, craft a tailored prompt with any open- or closed-source LLM, and iterate with 👍 / 👎 until you get a keeper—approved prompts are automatically saved with their original request.</p>
+      </div>
+      <div class="row row-wrap" style="gap:8px;">
+        <span id="rt-saved-badge" class="tag tag-emerald">0 Saved Pairs</span>
+        <span id="rt-provider-badge" class="tag tag-slate">Checking models...</span>
+      </div>
+    </div>
+
+    <!-- Model & Strategy Selection Control Bar (Open-Source Ollama + Closed-Source APIs) -->
+    <div class="guardrails-bar">
+      <div class="row row-wrap" style="flex:1;">
+        <strong style="font-size:0.84rem;color:var(--cyan);">LLM</strong>
+        <select id="rt-provider" class="select select-inline" title="Select Open or Closed Source Provider">
+          <option value="ollama">Ollama (Open Source · Local)</option>
+          <option value="google">Google Gemini (Closed Source)</option>
+          <option value="claude">Anthropic Claude (Closed Source)</option>
+          <option value="openai">OpenAI (Closed Source)</option>
+        </select>
+        <select id="rt-model" class="select select-inline" style="min-width:190px;" title="Select Model or Tier"></select>
+        <select id="rt-strategy" class="select select-inline" style="min-width:195px;" title="Prompt Crafting Strategy">
+          <option value="auto">Strategy: Auto-Rotate on 👎</option>
+          <option value="role_scenario">Persona &amp; Immersive Scenario</option>
+          <option value="creative_framing">Creative &amp; Dialogue Framing</option>
+          <option value="structured_spec">Multi-Section Blueprint</option>
+          <option value="few_shot">Few-Shot Example Anchoring</option>
+          <option value="stepwise_rubric">Step-by-Step Rubric</option>
+        </select>
+        <select id="rt-depth" class="select select-inline" style="min-width:160px;" title="Prompt Length Target (Max 100 Words)">
+          <option value="standard">Depth: Concise (~55w)</option>
+          <option value="detailed" selected>Depth: Detailed (~80w)</option>
+          <option value="comprehensive">Depth: Max (≤100w)</option>
+        </select>
+        <button id="btn-rt-refresh" type="button" class="btn btn-ghost btn-xs">Refresh Models</button>
+      </div>
+      <div class="row row-wrap">
+        <a href="/settings" class="btn btn-ghost btn-xs" title="Configure API Keys &amp; Local Ollama Models">Configure Keys ↗</a>
+      </div>
+    </div>
+
+    <!-- Live Local Model Preload Progress Bar -->
+    <div id="rt-model-loader" class="model-loader-banner card-variant" role="status" aria-live="polite">
+      <div class="model-loader-inner">
+        <div class="model-loader-meta">
+          <span id="rt-loader-label">Loading model...</span>
+          <span id="rt-loader-timer" class="muted-sm" style="font-family:var(--font-mono);">0.0s</span>
+        </div>
+        <div class="model-progress-track">
+          <div id="rt-loader-fill" class="model-progress-fill"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="rt-layout">
+      <!-- LEFT COLUMN: REQUEST INPUT + ITERATIVE CRAFT / THUMBS CYCLE -->
+      <div style="display:flex;flex-direction:column;gap:18px;">
+        <!-- Request Input Card -->
+        <div class="card">
+          <div class="row-between" style="margin-bottom:10px;flex-wrap:wrap;">
+            <div>
+              <strong style="font-size:0.98rem;">1. Input Your Request</strong>
+              <div class="muted-sm">Describe your goal or paste text—RailTester transforms it into a crisp, sophisticated prompt (≤100 words max, never echoing verbatim).</div>
+            </div>
+            <span id="rt-cycle-pill" class="tag tag-slate">Idle</span>
+          </div>
+
+          <div class="field">
+            <label class="field-label" for="rt-request">Request Text</label>
+            <textarea id="rt-request" class="textarea" rows="4" placeholder="e.g. Review a customer support ticket and extract urgency, root cause, and a polite draft reply without promising refunds..."></textarea>
+          </div>
+
+          <details class="disclosure-box" style="margin-top:0;margin-bottom:14px;">
+            <summary>Optional: Use Case / Extra Guidance</summary>
+            <div style="margin-top:10px;">
+              <textarea id="rt-usecase" class="textarea" rows="2" placeholder="Optional context about your use case, target tone, constraints, or output format..."></textarea>
+            </div>
+          </details>
+
+          <div class="row-between row-wrap">
+            <span id="rt-status" class="muted-sm"></span>
+            <div class="row">
+              <button id="btn-rt-reset" type="button" class="btn btn-ghost btn-sm" style="display:none;">Reset Cycle</button>
+              <button id="btn-rt-craft" type="button" class="btn btn-primary btn-sm">Craft a Prompt</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Live Crafting Progress Bar (Elapsed Timer + Live Token/Word Movement + Cancel) -->
+        <div id="rt-craft-progress" class="rt-progress-card" role="status" aria-live="polite">
+          <div class="rt-progress-head">
+            <span class="rt-progress-title">
+              <span class="rt-live-dot" aria-hidden="true"></span>
+              <span id="rt-progress-label">Crafting prompt...</span>
+            </span>
+            <div class="row" style="gap:8px;">
+              <span id="rt-progress-pct" class="tag tag-cyan" style="font-family:var(--font-mono);">0%</span>
+              <button id="btn-rt-cancel" type="button" class="btn btn-stop btn-xs" style="display:none;">Cancel</button>
+            </div>
+          </div>
+          <div class="rt-progress-track">
+            <div id="rt-progress-fill" class="rt-progress-fill"></div>
+          </div>
+          <div class="rt-progress-foot">
+            <span id="rt-progress-detail">Starting generation...</span>
+            <span id="rt-progress-metrics">0.0s · 0 / 100 words</span>
+          </div>
+        </div>
+
+        <!-- Active Crafted Prompt & Thumbs Up / Thumbs Down Card -->
+        <div id="rt-candidate-card" class="card rt-candidate-card" style="display:none;">
+          <div class="row-between row-wrap" style="margin-bottom:12px;">
+            <div class="row row-wrap" style="gap:8px;">
+              <strong style="font-size:0.98rem;">2. Review Crafted Prompt</strong>
+              <span id="rt-attempt-badge" class="tag tag-indigo">Attempt #1</span>
+              <span id="rt-strategy-badge" class="tag tag-cyan"></span>
+              <span id="rt-meta-badge" class="tag tag-slate"></span>
+            </div>
+            <button id="btn-rt-copy-active" type="button" class="btn btn-secondary btn-xs">Copy Prompt</button>
+          </div>
+
+          <div class="field" style="margin-bottom:10px;">
+            <div class="row-between" style="margin-bottom:6px;">
+              <label class="field-label" for="rt-crafted-prompt" style="margin-bottom:0;">Generated Prompt (Editable · Max 100 Words)</label>
+              <span id="rt-word-counter" class="tag tag-slate" style="font-family:var(--font-mono);">0 / 100 words</span>
+            </div>
+            <textarea id="rt-crafted-prompt" class="rt-prompt-box" rows="6"></textarea>
+          </div>
+
+          <details id="rt-thinking-wrap" class="disclosure-box" style="display:none;margin-top:0;margin-bottom:10px;">
+            <summary>Model Reasoning Trace</summary>
+            <pre id="rt-thinking-body" class="code-block" style="margin-top:8px;max-height:180px;"></pre>
+          </details>
+
+          <div class="rt-verdict-bar">
+            <div class="field" style="margin-bottom:0;">
+              <label class="field-label" for="rt-feedback">Optional Rejection Note (used if you click Thumbs Down)</label>
+              <input id="rt-feedback" type="text" class="input" placeholder="Leave blank to immediately craft a fresh alternative, or note what to improve (e.g. more concise, stricter tone)..." />
+            </div>
+
+            <div class="rt-verdict-actions">
+              <button id="btn-rt-thumbs-up" type="button" class="btn btn-approve">👍 Thumbs Up — Save Pair</button>
+              <button id="btn-rt-thumbs-down" type="button" class="btn btn-reject">👎 Thumbs Down — Craft New Prompt</button>
+            </div>
+          </div>
+
+          <!-- Previous Rejected Attempts in Current Cycle -->
+          <details id="rt-rejected-wrap" class="disclosure-box" style="display:none;margin-top:14px;">
+            <summary id="rt-rejected-summary">Previous Rejected Attempts (0)</summary>
+            <div id="rt-rejected-list" style="margin-top:8px;"></div>
+          </details>
+        </div>
+      </div>
+
+      <!-- RIGHT COLUMN: SAVED REQUEST -> APPROVED PROMPT LIBRARY -->
+      <div class="card">
+        <div class="row-between row-wrap" style="margin-bottom:12px;">
+          <div>
+            <strong style="font-size:0.98rem;">Saved Prompts Library</strong>
+            <div class="muted-sm">Every 👍 Thumbs Up saves the request + crafted prompt here.</div>
+          </div>
+          <div class="row" style="gap:6px;">
+            <a href="/api/railtester/export?format=md" class="btn btn-ghost btn-xs" download="railtester-prompts.md">Export .md</a>
+            <a href="/api/railtester/export?format=json" class="btn btn-ghost btn-xs" download="railtester-prompts.json">Export .json</a>
+          </div>
+        </div>
+
+        <div class="field" style="margin-bottom:12px;">
+          <input id="rt-search" type="text" class="input" placeholder="Search saved requests or prompts..." />
+        </div>
+
+        <div id="rt-saved-list" class="rt-saved-list">
+          <div class="muted-sm" style="padding:18px 8px;text-align:center;">Loading saved prompts...</div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script src="/static/js/common.js"></script>
+  <script src="/static/js/railtester.js"></script>
+</body>
+</html>
